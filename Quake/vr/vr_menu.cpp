@@ -8303,8 +8303,7 @@ za::Vector<Item> pageAdvanced()
         open("Changed Settings", pageIndex(pageChanged))
             .help("Every setting you changed from its default, from all the pages, on one page (each marked * where it lives)."),
         command("Run VR Calibration Again", "vr_setup")
-            .help("The calibration room and its steps, as at the first start (the main menu's VR Calibration): your height, "
-                  "your body, and the main settings on its wall buttons. Ends the game you are in."),
+            .help("Calibrate your height and body in the current game."),
         header("Game"),
         open("Play", pageIndex(pagePlay)),
         open("Combat", pageIndex(pageCombat)).help("Melee, parry and bash, stamina, batting and catching, damage and knockback."),

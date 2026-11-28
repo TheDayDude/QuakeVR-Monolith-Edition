@@ -705,7 +705,7 @@ void traceFrame()
 // vr_setup: the calibration room, a new game in it, the setup starting there; vr_setup here: the setup in this map now.
 void setup_f()
 {
-    if(Cmd_Argc() > 1 && !q_strcasecmp(Cmd_Argv(1), "here"))
+    if((Cmd_Argc() == 1 && sv.active) || (Cmd_Argc() > 1 && !q_strcasecmp(Cmd_Argv(1), "here")))
     {
         if(cls.state != ca_connected || !sv.active)
         {

@@ -2018,7 +2018,9 @@ void() PlayerPostThink =
 	if (!(self.flags & FL_ONGROUND))
 		self.jump_flag = self.velocity_z;
 	
-	if (self.v_angle_z) {
+	// In tracked VR, v_angle is the aiming hand, not the headset. Unrolling
+	// it with fixangle would turn the play space toward that hand every frame.
+	if (self.v_angle_z && !(self.vrbits0 & MVR_TRACKED)) {
 		self.angles = normalizeAngles180(self.v_angle);
 
 		if (fabs(self.angles_z) < 0.5) 

@@ -38,12 +38,16 @@ void() MVR_SplitNailguns =
 {
     makevectors(other.angles);
     vector side = v_right;
+    float remaining = self.ammo_nails;
     for (float i = -1; i <= 1; i += 2) {
         entity gun = spawn();
+        gun.nail_rounds = min(30, i < 0 ? ceil(remaining / 2) : remaining);
+        remaining -= gun.nail_rounds;
+        gun.nail_loaded = gun.nail_ready = gun.nail_rounds > 0;
         MVR_PutNailDown(gun, self.origin + '0 0 12');
         gun.velocity = side * (60*i) + '0 0 65';
     }
-    other.ammo_nails = min(MAX_AMMO_NAILS, other.ammo_nails + self.ammo_nails);
+    other.ammo_nails = min(MAX_AMMO_NAILS, other.ammo_nails + remaining);
     self.solid = SOLID_NOT;
     ItemTouched();
 }

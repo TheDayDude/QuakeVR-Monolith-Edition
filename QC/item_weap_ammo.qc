@@ -37,7 +37,25 @@ void() weapon_touch_coop =
 
 void(entity to) weapon_give =
 {
-	to.items |= self.items;
+    // Move part of a first pickup's included ammunition into the weapon.
+    if ((to.vrbits0 & MVR_TRACKED) && !(to.items & self.items)) {
+        if (self.items == IT_SUPER_SHOTGUN && self.ammo_shells > 0) {
+            to.flak_chamber = 1;
+            to.flak_tube = min(7, self.ammo_shells - 1);
+            to.ammo_shells -= 1 + to.flak_tube;
+        } else if (self.items == IT_SUPER_NAILGUN && self.ammo_nails >= 10) {
+            to.rebar_live = 1;
+            to.rebar_rounds = min(5, floor(self.ammo_nails / 10) - 1);
+            to.ammo_nails -= 10 * (1 + to.rebar_rounds);
+        } else if (self.items == IT_GRENADE_LAUNCHER) {
+            to.gren_loaded = min(6, self.ammo_rockets);
+            to.ammo_rockets -= to.gren_loaded;
+        } else if (self.items == IT_ROCKET_LAUNCHER && self.ammo_rockets >= 4) {
+            to.mmml_loaded = 1;
+            to.ammo_rockets -= 4;
+        }
+    }
+    to.items |= self.items;
 	to.ammo_shells += self.ammo_shells;
 	to.ammo_nails += self.ammo_nails;
 	to.ammo_rockets += self.ammo_rockets;

@@ -1723,7 +1723,7 @@ void M_Main_Key (int key)
 
 		case MAIN_VRCALIBRATION: // QVR: the calibration room (vr_setup)
 			M_Confirm (sv.active
-				? "Start VR Calibration?\n\nThe game in progress ends: you go\nto the calibration room, and the\ncalibration starts by itself."
+				? "Start VR Calibration?\n\nCalibrate your height and body here.\nYour current level stays open."
 				: "Start VR Calibration?\n\nYou go to the calibration room, and\nthe calibration starts by itself:\nyour height, then your body.",
 				"Start", "Cancel", 0.f, M_Main_StartCalibration);
 			break;

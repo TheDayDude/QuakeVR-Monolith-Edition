@@ -16,7 +16,10 @@ void() KnightPackTouch =
     float k = self.weapon-WID_TRENCH;
     float first = !(other.knight_owned & KnightBit(k));
     other.knight_owned |= KnightBit(k);
-    other.knight_reserve[k] += k == 1 ? 1 : KnightCapacity(k);
+    if (first && (other.vrbits0 & MVR_TRACKED)) {
+        other.knight_loaded[k] = KnightCapacity(k);
+        other.knight_ready[k] = 1;
+    } else other.knight_reserve[k] += k == 1 ? 1 : KnightCapacity(k);
     sprint(other, k == 0 ? "Trenchgun + 8 trench shells\n" :
            k == 1 ? "Plasma Trenchgun + 20-round magazine\n" : "Quad Launcher + 4 guided rockets\n");
     sound(other,CHAN_ITEM,"weapons/lock4.wav",1,ATTN_NORM);
