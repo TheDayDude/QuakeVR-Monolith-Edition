@@ -327,8 +327,7 @@ VrMove unposed;
             move.magBox[h][0] += hs.pos[h] - hs.placedFrom[h];
         }
 
-        // Where its shots go: the aim turned by the weapon's Shot Pitch and Yaw (the drawn weapon doesn't move).
-        move.shotRot[h] = weapons::shotAngles(hs.rot[h], weapons::heldSlot(h), h == HAND_OFF);
+        move.shotRot[h] = view::heldShotAngles(hs, h);
     }
 
     move.headVel = hs.headVel;
@@ -1169,7 +1168,7 @@ extern "C" int VR_UpdateBeam(int ent, float* start, float* end)
         if(id < 2)
         {
             const float len = glm::distance(glm::vec3{start[0], start[1], start[2]}, glm::vec3{end[0], end[1], end[2]});
-            const glm::vec3 e = muzzle + hands::forward(weapons::shotAngles(s.rot[hand], weapons::heldSlot(hand), hand == HAND_OFF)) * len;
+            const glm::vec3 e = muzzle + hands::forward(view::heldShotAngles(s, hand)) * len;
             end[0] = e.x;
             end[1] = e.y;
             end[2] = e.z;
@@ -1178,7 +1177,7 @@ extern "C" int VR_UpdateBeam(int ent, float* start, float* end)
         if(id >= 2)
         {
             // The rope: a little inside the barrel (it comes out of the gun, not off its end).
-            from -= hands::forward(weapons::shotAngles(s.rot[hand], weapons::heldSlot(hand), hand == HAND_OFF)) *
+            from -= hands::forward(view::heldShotAngles(s, hand)) *
                     za::max(0.f, vr_grapple_rope_depth.value);
         }
         start[0] = from.x;

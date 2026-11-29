@@ -690,6 +690,8 @@ void() PutClientInServer =
 	self.rebar_live = self.rebar_rounds = self.rebar_pull = 0;
 	MVR_ResetNails();
 	KnightClearHands();
+	MVR_EndPull(FALSE);
+	MVR_EndPull(TRUE);
 	MVR_ResetHolsters();
 	self.pistol_ammo_count = 10;
 	self.enemy = world;
@@ -1965,6 +1967,8 @@ void() PlayerPostThink =
 	MVR_RebarFrame();
 	MVR_MMMLFrame();
 	MVR_GrenadeFrame();
+	MVR_ForceHand(FALSE);
+	MVR_ForceHand(TRUE);
 	W_WeaponFrame ();
 	// do health stuff
 	PlayerHealthTick();
@@ -2144,6 +2148,8 @@ void() ClientDisconnect =
 	MVR_ReturnGrenade();
 	MVR_ResetNails();
 	KnightClearHands();
+	MVR_EndPull(FALSE);
+	MVR_EndPull(TRUE);
 	MVR_ResetHolsters();
 	if (gameover)
 		return;

@@ -239,6 +239,8 @@ QVR_WEAPON_KEY(Hotspot4ThumbAcross, "hs4_thumb_across")
 // (Show Controller Laser's red, the posing mode's) lined up with the sights. weapons::shotAngles.
 QVR_WEAPON_KEY(ShotPitch, "shot_pitch")
 QVR_WEAPON_KEY(ShotYaw, "shot_yaw")
+// Apply the shot offsets relative to the rendered weapon's axes.
+QVR_WEAPON_KEY(ShotFollowModel, "shot_follow_model")
 // The weapon as it sits in a holster (the author: "tweak the positions per weapon"), per kind of holster (the hips, the
 // chest, the back: the weapon lies differently on each), on top of the holster's own place and turn: moved (units: X off
 // the body, Y outwards, Z up) and turned about its grip (degrees: pitch tips its top off the body, yaw turns it

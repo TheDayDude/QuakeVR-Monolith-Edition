@@ -1,6 +1,7 @@
 
 // load the base configuration
 exec default.cfg
+vr_ammo_pouch_z 7
 
 // load the last saved configuration
 exec config.cfg
@@ -286,6 +287,9 @@ vr_wofs_hs1_vz_25 1.21
 
 // Twin nailguns
 vr_wofs_id_26 progs/v_mvrnail.mdl
+vr_wofs_fx_recoil_26 1
+vr_wofs_fx_recoil_str_26 0.6
+vr_wofs_fx_recoil_time_26 0.12
 vr_wofs_inherit_26 0
 vr_wofs_pitch_26 0
 vr_wofs_roll_26 0
@@ -459,6 +463,22 @@ vr_wofs_hand_only_x_32 2.0
 vr_wofs_hand_only_z_32 2.4
 vr_wofs_hs1_vx_32 2.0
 vr_wofs_hs1_vz_32 2.4
+
+// Fire along the weapon's model axes. The Flak barrel rises five degrees in model space.
+vr_wofs_shot_follow_model_21 1
+vr_wofs_shot_follow_model_22 1
+vr_wofs_shot_follow_model_23 1
+vr_wofs_shot_follow_model_24 1
+vr_wofs_shot_follow_model_25 1
+vr_wofs_shot_follow_model_26 1
+vr_wofs_shot_follow_model_27 1
+vr_wofs_shot_follow_model_28 1
+vr_wofs_shot_follow_model_29 1
+vr_wofs_shot_follow_model_30 1
+vr_wofs_shot_follow_model_32 1
+vr_wofs_shot_pitch_23 0
+vr_wofs_shot_pitch_25 5
+
 stuffcmds
 
 sv_protocol 999

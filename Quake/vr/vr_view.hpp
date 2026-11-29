@@ -13,6 +13,8 @@
 namespace qvr::view
 {
 
+[[nodiscard]] glm::vec3 heldShotAngles(const hands::State& s, int hand);
+
 // QVR_SVC_HANDIMPACT: the drawn hand is knocked and wobbles back (a parried blow).
 void parseHandImpact();
 

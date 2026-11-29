@@ -292,9 +292,8 @@ void() ImpulseCommands =
 		case 109:
             if (!deathmatch && !coop && (self.vrbits0 & MVR_TRACKED)) {
                 entity rifle = spawn();
-                rifle.spiker = rifle.spiker_safe = TRUE;
                 makevectors(self.v_angle);
-                MVR_PutNailDown(rifle, self.origin + v_forward*24);
+                MVR_SpawnSpiker(rifle, self.origin + v_forward*24);
             }
             break;
         case 101:

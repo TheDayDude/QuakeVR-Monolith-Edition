@@ -44,7 +44,7 @@ void() MVR_RebarFrame =
     if (self.rebar_bundle) {
         setorigin(self.rebar_bundle,self.offhandpos);
         self.rebar_bundle.angles = self.handrot;
-        if (vlen(delta-feed) < 4) {
+        if (!self.rebar_rounds && !self.rebar_live && vlen(delta-feed) < 4) {
             self.rebar_rounds = self.rebar_bundle.count;
             remove(self.rebar_bundle);
             self.rebar_bundle = world;
@@ -64,7 +64,7 @@ void() MVR_RebarFrame =
         self.rebar_pull = 1;
         self.rebar_start = delta*v_forward;
     } else if ((self.vrbits0 & 2) && !(self.vrbits0 & 4) && self.offhand_hotspot == 12 &&
-               !self.rebar_rounds && !self.rebar_live && self.ammo_nails >= 10) {
+               self.ammo_nails >= 10) {
         self.rebar_bundle = spawn();
         self.rebar_bundle.count = min(6,floor(self.ammo_nails/10));
         self.ammo_nails -= 10*self.rebar_bundle.count;

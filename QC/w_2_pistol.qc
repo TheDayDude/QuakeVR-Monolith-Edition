@@ -24,7 +24,7 @@ float() weaponanim_pistol =
 	if (self.attack_finished > time)
 		return FALSE;
 
-	if ((self.vrbits0 & MVR_TRACKED) && (self.attackhold || self.mvr_pistol_phase || self.pistol_ammo_count <= 0)) return FALSE;
+	if ((self.vrbits0 & MVR_TRACKED) && (self.attackhold || self.mvr_pistol_phase || self.mvr_slide_grab || self.mvr_slide_travel > 0 || self.pistol_ammo_count <= 0)) return FALSE;
 
 	// detects if a reload is still happening without having to rely on attack_finished
 	if (self.think == weaponanim_reloadpistol_loop) 

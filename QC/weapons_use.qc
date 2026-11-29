@@ -59,6 +59,8 @@ void() W_Precache =
 	precache_model ("progs/bullet_casing.mdl");
 	precache_model ("progs/pistol_mag.mdl");
     precache_model("progs/v_mvrpistol.mdl");
+    precache_sound("vr/bolt_pull.wav");
+    precache_sound("vr/bolt_release.wav");
     precache_model("progs/v_mvrmace.mdl");
     precache_model("progs/v_mvrsword.mdl");
 	precache_model("progs/v_mvrgren.mdl");
@@ -511,9 +513,9 @@ Called every frame so impulse events can be handled as well as possible
 */
 void() W_WeaponFrame =
 {
+    KnightFrame();
 	if (KnightWeapon(self.weapon)) {
         self.attackhold = self.button0 && self.attackpressed;
-        KnightFrame();
         self.attackpressed = self.button0;
         return;
     }

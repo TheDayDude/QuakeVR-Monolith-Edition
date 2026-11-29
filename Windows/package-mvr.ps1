@@ -43,3 +43,5 @@ foreach ($pattern in "vrbody.mdl","vrbody.md5*","rover_vr_*.tga","hand.mdl","han
 }
 python "$repo/Misc/monolith_weapon_scale.py" "$Destination/mvr/progs"
 if ($LASTEXITCODE) { throw "Weapon scale calibration failed" }
+New-Item -ItemType Directory -Force "$Destination/mvr/sound/vr" | Out-Null
+Copy-Item "$repo/mvr/sound/vr/bolt_pull.wav","$repo/mvr/sound/vr/bolt_release.wav" "$Destination/mvr/sound/vr" -Force

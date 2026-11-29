@@ -52,6 +52,7 @@ w_berserk.qc
 mvr_trench.qc
 weapons_use.qc
 mvr_holsters.qc
+mvr_forcegrab.qc
 dev.qc
 impulse.qc
 

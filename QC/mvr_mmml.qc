@@ -70,14 +70,14 @@ void() MVR_MMMLFrame =
     else if (self.mmml_held) {
         setorigin(self.mmml_held,self.offhandpos);
         self.mmml_held.angles = self.offhandrot;
-        if (vlen(self.offhandpos-MVR_MMMLSocket()) <= 4) {
+        if (!self.mmml_loaded && vlen(self.offhandpos-MVR_MMMLSocket()) <= 4) {
             remove(self.mmml_held);
             self.mmml_held = world;
             self.mmml_loaded = 1;
             self.mmml_wait_release = self.button0;
             sound(self,CHAN_ITEM,"mmml/silo_load.wav",1,ATTN_NORM);
         } else if (!(self.vrbits0 & 2)) MVR_ReturnMMMLRack();
-    } else if (!self.mmml_loaded && self.offhand_hotspot == 12 && self.ammo_rockets >= 4 &&
+    } else if (self.offhand_hotspot == 12 && self.ammo_rockets >= 4 &&
                (self.vrbits0 & 2) && !(self.vrbits0 & 4)) {
         self.ammo_rockets -= 4;
         self.mmml_held = spawn();

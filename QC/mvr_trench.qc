@@ -1,7 +1,7 @@
 // Each drop grants one full reload. Reserves count shells, magazines, or rockets.
 const float WID_TRENCH = 103, WID_PLASMA = 104, WID_QUAD = 105;
 .float knight_owned, knight_reserve[3], knight_loaded[3], knight_ready[3];
-.float knight_stroke, knight_origin, knight_pressed, knight_next, knight_dropped;
+.float knight_stroke, knight_origin, knight_pressed, knight_next, knight_dropped, knight_active;
 .entity knight_part, knight_dot;
 .vector knight_target;
 float parm43, parm44, parm45, parm46, parm47, parm48, parm49;
@@ -16,7 +16,7 @@ void() KnightPackTouch =
     float k = self.weapon-WID_TRENCH;
     float first = !(other.knight_owned & KnightBit(k));
     other.knight_owned |= KnightBit(k);
-    if (first && (other.vrbits0 & MVR_TRACKED)) {
+    if (first) {
         other.knight_loaded[k] = KnightCapacity(k);
         other.knight_ready[k] = 1;
     } else other.knight_reserve[k] += k == 1 ? 1 : KnightCapacity(k);
@@ -68,59 +68,102 @@ void(float id) KnightDrop =
     pack.nextthink = time+120;
 }
 
-void() KnightClearHands =
+void() KnightClearReload =
 {
     if (self.knight_part) { remove(self.knight_part); self.knight_part = world; }
-    if (self.knight_dot) { remove(self.knight_dot); self.knight_dot = world; }
     self.knight_stroke = 0;
+}
+
+void() KnightClearHands =
+{
+    KnightClearReload();
+    if (self.knight_dot) { remove(self.knight_dot); self.knight_dot = world; }
+    self.knight_active = 0;
 }
 
 void() KnightGuide =
 {
     entity player = self.trueowner;
     if (time >= self.lifetime_finished) { SoldierMissileExplode(); return; }
-    if (player.health > 0 && player.weapon == WID_QUAD)
-        self.velocity = min(900,vlen(self.velocity)*2)*ShalTurnToward(player.knight_target-'0 0 10',180);
+    if (player.health > 0 && fabs(player.knight_active) == WID_QUAD)
+        self.velocity = min(900,vlen(self.velocity)*2)*ShalTurnToward(player.knight_target,180);
     self.angles = vectoangles(self.velocity);
     self.nextthink = time+.05;
 }
 
 void() KnightFrame =
 {
-    float pressed = self.button3 && !self.knight_pressed;
+    float off_pressed = self.button3 && !self.knight_pressed;
     self.knight_pressed = self.button3;
-    if (!KnightWeapon(self.weapon) || self.health <= 0) { KnightClearHands(); return; }
-    float k = self.weapon-WID_TRENCH;
     float vr = self.vrbits0 & MVR_TRACKED;
-    makevectors(vr ? self.handrot : self.v_angle);
-    vector hand = vr ? self.handpos : self.origin+self.view_ofs;
+    float main = KnightWeapon(self.weapon);
+    entity carried = self.mvr_offweapon;
+    // The sign identifies the active hand so transfers reset the reload gesture.
+    float active = 0;
+    if (main) active = self.weapon;
+    else if (vr && carried && KnightWeapon(carried.weapon)) active = -carried.weapon;
+    if (self.knight_active != active) {
+        KnightClearHands();
+        self.knight_active = active;
+    }
+    if (!active || self.health <= 0) return;
+
+    float k = fabs(active)-WID_TRENCH;
+    float helper = main ? self.button3 : self.button0;
+    float main_pressed = self.button0 && !self.attackpressed;
+    float pressed = main ? off_pressed : main_pressed;
+    float fire = main ? main_pressed : off_pressed;
+    float helper_free = main ? (!carried && !self.nail_off) : (self.weapon == IT_NO_WEAPON);
+    float helper_busy = self.vrbits0 & (main ? 131072 : 262144);
+    float hotspot = main ? self.offhand_hotspot : self.mainhand_hotspot;
+    vector support = main ? self.offhandpos : self.handpos;
+    makevectors(vr ? (main ? self.handrot : self.offhandrot) : self.v_angle);
+    vector hand = vr ? (main ? self.handpos : self.offhandpos) : self.origin+self.view_ofs;
     float model_factor = vr ? (k == 2 ? 0.55 : k == 1 ? 0.65 : 0.70) : 1;
     vector feed = hand+model_factor*(v_forward*(k == 2 ? 18 : 5) + v_up*(k == 2 ? 10 : -1));
     vector action = hand+model_factor*(v_forward*(k == 0 ? 16 : 5)+v_up*(k == 0 ? 0 : 5));
     vector barrel = hand+model_factor*(v_forward*(k == 2 ? 18 : k == 1 ? 26 : 30)+v_up*(k == 2 ? 10 : 5));
     traceline(hand,barrel,FALSE,self);
     vector muzzle = trace_endpos;
-    if (vr && !self.nail_off && !self.mvr_offweapon && !(self.vrbits0 & 131072)) {
+    if (vr && helper_free && !helper_busy) {
         if (self.knight_part) {
-            setorigin(self.knight_part,self.offhandpos);
-            self.knight_part.angles = self.offhandrot;
-            if (vlen(self.offhandpos-feed) < (k == 2 ? 5 : 3) && self.knight_loaded[k] < KnightCapacity(k)) {
-                self.knight_reserve[k]--;
-                if (k == 1) { self.knight_loaded[k] = 20; self.knight_ready[k] = 0; }
-                else self.knight_loaded[k]++;
+            setorigin(self.knight_part,support);
+            self.knight_part.angles = main ? self.offhandrot : self.handrot;
+            if (self.knight_part.count && vlen(support-feed) > 4) self.knight_part.wait = 0;
+            if (k == 1 && self.knight_part.count && !helper && hotspot == 12) {
+                self.knight_reserve[k] = (floor(self.knight_reserve[k]*20+.5)+self.knight_part.count)/20;
+                remove(self.knight_part);
+                self.knight_part = world;
+            } else if (!self.knight_part.wait && vlen(support-feed) < (k == 2 ? 5 : 3) && self.knight_loaded[k] < KnightCapacity(k)) {
+                if (k == 1) {
+                    // Reserve is saved in magazine units. Keep the old magazine's rounds.
+                    float rounds = floor(self.knight_reserve[k]*20+.5);
+                    float supplied = self.knight_part.count ? self.knight_part.count : min(20,rounds);
+                    self.knight_reserve[k] = (rounds-(self.knight_part.count ? 0 : supplied)+self.knight_loaded[k])/20;
+                    self.knight_loaded[k] = supplied;
+                    self.knight_ready[k] = 0;
+                } else self.knight_reserve[k]--;
+                if (k != 1) self.knight_loaded[k]++;
                 sound(self,CHAN_ITEM,"mmml/silo_load.wav",.65,ATTN_NORM);
                 remove(self.knight_part); self.knight_part = world;
-            } else if (!self.button3) { remove(self.knight_part); self.knight_part = world; }
-        } else if (pressed && self.offhand_hotspot == 12 && self.knight_reserve[k] > 0) {
+            } else if (!helper) KnightClearReload();
+        } else if (k == 1 && pressed && self.knight_loaded[k] && vlen(support-feed) < 3) {
+            self.knight_part = spawn();
+            self.knight_part.count = self.knight_loaded[k];
+            self.knight_part.wait = 1;
+            self.knight_loaded[k] = self.knight_ready[k] = 0;
+            setmodel(self.knight_part,"progs/mvr_nailmag.mdl");
+            setorigin(self.knight_part,support);
+        } else if (pressed && hotspot == 12 && self.knight_reserve[k] > 0) {
             self.knight_part = spawn();
             setmodel(self.knight_part,k == 2 ? "progs/proj_missile.mdl" : k == 1 ? "progs/mvr_nailmag.mdl" : "progs/mvr_flakshell.mdl");
-            setorigin(self.knight_part,self.offhandpos);
-        } else if (pressed && k != 2 && vlen(self.offhandpos-action) < 4) {
-            self.knight_origin = (self.offhandpos-hand)*v_forward;
+            setorigin(self.knight_part,support);
+        } else if (pressed && k != 2 && vlen(support-action) < 4) {
+            self.knight_origin = (support-hand)*v_forward;
             self.knight_stroke = 1;
         } else if (self.knight_stroke) {
-            float travel = self.knight_origin-(self.offhandpos-hand)*v_forward;
-            if (!self.button3 || vlen(self.offhandpos-action+travel*v_forward)>6) self.knight_stroke = 0;
+            float travel = self.knight_origin-(support-hand)*v_forward;
+            if (!helper || vlen(support-action+travel*v_forward)>6) self.knight_stroke = 0;
             else if (self.knight_stroke == 1 && travel >= 2.5*model_factor) {
                 self.knight_stroke = 2;
                 if (!k && self.knight_ready[k] == 2)
@@ -133,28 +176,31 @@ void() KnightFrame =
                 sound(self,CHAN_ITEM,"flak/pump_reload.wav",.7,ATTN_NORM);
             }
         }
-    } else if (vr) KnightClearHands();
+    } else if (vr) KnightClearReload();
     if (!vr && !self.knight_loaded[k] && self.knight_reserve[k] > 0) {
-        float units = k == 1 ? 1 : min(KnightCapacity(k),self.knight_reserve[k]);
+        float units = k == 1 ? min(1,self.knight_reserve[k]) : min(KnightCapacity(k),self.knight_reserve[k]);
         self.knight_reserve[k] -= units;
-        self.knight_loaded[k] = k == 1 ? 20 : units;
+        self.knight_loaded[k] = k == 1 ? floor(units*20+.5) : units;
     }
-    self.weaponframe = !k && self.knight_stroke == 2;
-    makevectors(vr ? self.shotrot : self.v_angle);
+    float pose = !k && self.knight_stroke == 2;
+    if (main) self.weaponframe = pose;
+    else self.weaponframe2 = carried.frame = pose;
+    makevectors(vr ? (main ? self.shotrot : self.offshotrot) : self.v_angle);
     vector dir = v_forward;
     if (k == 2) {
         traceline(muzzle,muzzle+dir*8192,FALSE,self);
-        self.knight_target = trace_endpos;
+        self.knight_target = vr ? trace_endpos : trace_endpos-'0 0 10';
         if (!self.knight_dot) {
             self.knight_dot = spawn();
             setmodel(self.knight_dot,"progs/fx/spark_laser1.mdl");
         }
         setorigin(self.knight_dot,trace_endpos-dir);
     }
-    self.currentammo = self.knight_loaded[k];
-    if (!self.button0 || self.attackhold || time < self.knight_next || !self.currentammo ||
+    if (main) self.currentammo = self.knight_loaded[k];
+    if (!fire || time < self.knight_next || !self.knight_loaded[k] ||
         (vr && k != 2 && self.knight_ready[k] != 1) || self.knight_stroke) return;
-    self.currentammo = --self.knight_loaded[k];
+    self.knight_loaded[k]--;
+    if (main) self.currentammo = self.knight_loaded[k];
     self.knight_next = time+(k == 1 ? .16 : .45);
     self.show_hostile = time+1;
     self.effects |= EF_MUZZLEFLASH;

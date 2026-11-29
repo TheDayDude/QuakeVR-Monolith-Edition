@@ -146,7 +146,8 @@ void(float off) MVR_HolsterHand =
     float oldhover = off ? self.mvr_hover_off : self.mvr_hover_main;
     float hover = 0;
     // A reload component or engine-held prop owns its grip until released.
-    if (self.nail_mag || (off && (self.knight_part || self.mvr_mag || self.flak_held || self.rebar_bundle || self.mmml_held || self.gren_held))) busy = TRUE;
+    if (self.nail_mag || (self.knight_part && off == (self.knight_active > 0)) ||
+        (off && (self.mvr_mag || self.flak_held || self.rebar_bundle || self.mmml_held || self.gren_held))) busy = TRUE;
     if (slot >= 0 && !busy && self.animcontroller.owner == self && !(self.customflags & CFL_WEAPONLOCK)) {
         entity stored = self.mvr_holsters[slot];
         if ((holding && !stored) || (!holding && stored)) hover = slot+1;
@@ -202,12 +203,17 @@ void(float off) MVR_HolsterHand =
             MVR_SetGunOwned(self, id, FALSE);
             loose.classname = "mvr_loose_weapon";
             loose.owner = world;
+            loose.flags &~= FL_ONGROUND;
+            loose.groundentity = world;
+            loose.vr_rigid = TRUE;
+            loose.angles = off ? self.offhandrot : self.handrot;
+            loose.avelocity = off ? self.offhandavel : self.handavel;
             loose.movetype = MOVETYPE_TOSS;
             loose.solid = SOLID_TRIGGER;
             setmodel(loose, loose.weaponmodel);
             setsize(loose, '-3 -3 -3', '3 3 3');
             setorigin(loose, pos);
-            loose.velocity = self.velocity;
+            loose.velocity = off ? self.offhandvel : self.handvel;
             self.mvr_holster_used |= off ? 1 : 2;
         } else if (!holding && down && !prev && hotspot != 7) {
             entity candidate = world, best = world;
@@ -224,6 +230,9 @@ void(float off) MVR_HolsterHand =
                 best.classname = "mvr_carried_weapon";
                 best.owner = self;
                 best.movetype = MOVETYPE_NONE;
+                best.vr_rigid = FALSE;
+                best.flags &~= FL_ONGROUND;
+                best.velocity = best.avelocity = '0 0 0';
                 best.solid = SOLID_NOT;
                 best.modelindex = 0;
                 best.model = string_null;

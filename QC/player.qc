@@ -584,6 +584,8 @@ void() PlayGibSound =
 
 void() PlayerDie =
 {
+	MVR_EndPull(FALSE);
+	MVR_EndPull(TRUE);
 	MVR_ClearHand();
 	MVR_DropFlakShell();
 	MVR_StopMMML();

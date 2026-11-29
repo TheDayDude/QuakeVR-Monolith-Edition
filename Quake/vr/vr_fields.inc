@@ -6,6 +6,8 @@
 QVR_FIELD(v_viewangle)
 QVR_FIELD(vryaw)
 QVR_FIELD(handpos)
+QVR_FIELD(mvr_slide_grab)
+QVR_FIELD(mvr_slide_travel)
 QVR_FIELD(handrot)
 QVR_FIELD(handvel)
 QVR_FIELD(handthrowvel)

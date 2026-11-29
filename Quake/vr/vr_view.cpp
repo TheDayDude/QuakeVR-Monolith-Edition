@@ -901,6 +901,8 @@ void view::prepareModels()
     }
     names.pushBack(pumpModelName); // (setupPumps)
     names.pushBack(pumpBodyModelName);
+    names.pushBack("progs/mvr_pistol_body.mdl");
+    names.pushBack("progs/mvr_pistol_slide.mdl");
     for(const char* name : names)
     {
         (void)Mod_ForName(name, false);
@@ -1399,15 +1401,19 @@ void recordDrawnWeapon(const hands::State& s, int hand)
 // weapon's own offsets are Euler angles added to the hand's: turned by them, it would turn a little otherwise).
 glm::mat3 wholeTurn[2]{glm::mat3{1.f}, glm::mat3{1.f}};
 
-[[nodiscard]] glm::vec3 heldWeaponTurn(const glm::vec3& rot, int holder, int slot, bool mirrored)
+[[nodiscard]] glm::vec3 heldWeaponTurn(const glm::vec3& rot, const glm::mat3& r, int slot, bool mirrored)
 {
-    const glm::mat3& r = wholeTurn[holder];
     if(r == glm::mat3{1.f})
     {
         return weaponTurn(rot, slot, mirrored);
     }
     const glm::vec3 before = basisAngles(glm::transpose(r) * anglesBasis(rot));
     return basisAngles(r * anglesBasis(weaponTurn(before, slot, mirrored)));
+}
+
+[[nodiscard]] glm::vec3 heldWeaponTurn(const glm::vec3& rot, int holder, int slot, bool mirrored)
+{
+    return heldWeaponTurn(rot, wholeTurn[holder], slot, mirrored);
 }
 
 [[nodiscard]] glm::vec3 attachedTurn(const glm::vec3& rot, int slot, bool mirrored, const glm::vec3& handAt0, int holder = -1)
@@ -4004,6 +4010,18 @@ void updateFreeSpots(const hands::State& s)
 
 } // namespace
 
+glm::vec3 view::heldShotAngles(const hands::State& s, int hand)
+{
+    const int slot = weapons::heldSlot(hand);
+    const bool mirrored = hand == HAND_OFF;
+    glm::vec3 aim = s.rot[hand];
+    if(weapons::value(slot, Key::ShotFollowModel))
+    {
+        aim = heldWeaponTurn(aim, s.wholeTurn[hand] * s.calTurn[hand], slot, mirrored);
+    }
+    return weapons::shotAngles(aim, slot, mirrored);
+}
+
 bool view::carriedWeaponPose(int hand, glm::vec3& pos, glm::vec3& rot, bool& mirrored, glm::vec3& tip)
 {
     if(hand < 0 || hand > 1 || !weaponCarried[hand] || !carriedTipValid[hand])
@@ -4640,6 +4658,40 @@ void setupHand(const hands::State& s, int hand)
                 setManualFingers(held, f.manual, f.curl, f.thumbAcross);
             }
         }
+    }
+    // A trigger-held pistol slide carries the hand rigidly along its rail.
+    // Keep the grasp relative to the gun, including when the gun turns mid-pull.
+    if(hand == HAND_OFF)
+    {
+        static bool attached = false;
+        static glm::vec3 localGrip{0.f};
+        static glm::mat3 localTurn{1.f};
+        const auto& gun = entities.weapon[HAND_MAIN];
+        const bool gripping = cl.stats[STAT_MVR_SLIDE_GRAB] && gun.ent.model &&
+            !strcmp(gun.ent.model->name, "progs/v_mvrpistol.mdl") && entities.pump[HAND_MAIN].visible;
+        if(gripping)
+        {
+            const glm::vec3 origin = view::modelPoint(gun, glm::vec3{0.f});
+            const glm::mat3 basis{
+                view::modelPoint(gun, {1.f, 0.f, 0.f}) - origin,
+                view::modelPoint(gun, {0.f, 1.f, 0.f}) - origin,
+                view::modelPoint(gun, {0.f, 0.f, 1.f}) - origin};
+            const glm::mat3 turn{glm::normalize(basis[0]), glm::normalize(basis[1]), glm::normalize(basis[2])};
+            const float travel = cl.statsf[STAT_MVR_SLIDE_TRAVEL];
+            if(!attached)
+            {
+                const glm::vec3 at = view::modelPoint(gun, {0.3f - travel, -0.1f, 3.5f});
+                alignChannel(hand, mirrored, at, basis[0], pos, handRot, false, 0.f);
+                localGrip = glm::inverse(basis) * (pos - origin) + glm::vec3{travel, 0.f, 0.f};
+                localTurn = glm::transpose(turn) * anglesBasis(handRot);
+            }
+            pos = view::modelPoint(gun, localGrip - glm::vec3{travel, 0.f, 0.f});
+            handRot = basisAngles(turn * localTurn);
+            held = {&entities.pump[HAND_MAIN].ent, gun.mirrored, 0, true};
+            hide = false;
+            motion = glm::mat4{1.f};
+        }
+        attached = gripping;
     }
     drawHand(hand, pos, handRot, mirrored, hide, held, motion);
 }
@@ -5964,6 +6016,19 @@ void setupPumps()
         view::ViewEntity& gun = entities.weapon[hand];
         view::ViewEntity& body = entities.pumpBody[hand];
         view::ViewEntity& pump = entities.pump[hand];
+        const bool pistol = gun.visible && gun.ent.model &&
+            !strcmp(gun.ent.model->name, "progs/v_mvrpistol.mdl") && hand == HAND_MAIN;
+        if(pistol && (cl.stats[STAT_MVR_SLIDE_GRAB] || cl.statsf[STAT_MVR_SLIDE_TRAVEL] > 0.f))
+        {
+            qmodel_t* bodyModel = viewModel("progs/mvr_pistol_body.mdl");
+            qmodel_t* slideModel = viewModel("progs/mvr_pistol_slide.mdl");
+            if(bodyModel && slideModel)
+            {
+                setGunPart(body, gun, bodyModel, 0.f);
+                setGunPart(pump, gun, slideModel, cl.statsf[STAT_MVR_SLIDE_TRAVEL]);
+                continue;
+            }
+        }
         const bool shotgun = gun.visible && gun.ent.model && gun.ent.model->type == mod_alias &&
                              modelmeta::get(gun.ent.model).is(modelmeta::Id::VShot);
         isShotgun[hand] = shotgun;
@@ -7777,7 +7842,7 @@ void drawTuningAids(const hands::State& s, bool lasers)
             laser(s.controllerPos[hand], hands::forward(s.aimRot[hand]), {1.f, 1.f, 1.f, 0.55f}, 0.12f);
             if(s.muzzleValid[hand])
             {
-                laser(s.muzzle[hand], hands::forward(weapons::shotAngles(s.rot[hand], slot, hand == HAND_OFF)),
+                laser(s.muzzle[hand], hands::forward(view::heldShotAngles(s, hand)),
                     {1.f, 0.25f, 0.2f, 0.7f}, 0.12f);
                 const entity_t& e = entities.weapon[hand].ent;
                 const glm::mat4 m = hotspotFrame(e, hand == HAND_OFF);
@@ -7966,19 +8031,22 @@ extern "C" void VR_SetupViewEntities()
     if(posingNow)
     {
         setupPosing(s);
+        setupPumps();
     }
     else
     {
         updateGroundSpots(s); // (before the weapons: a carry taken by a hotspot now is drawn so this frame)
-        setupWeapon(s, HAND_MAIN, precachedModel(cl.stats[STAT_WEAPON]), cl.stats[STAT_WEAPONFRAME]);
-        // Monolith reports model zero for an empty off hand.
-        qmodel_t* offModel = precachedModel(cl.stats[STAT_QVR_WEAPONMODEL2]);
-        if(!cl.stats[STAT_QVR_WEAPONMODEL2] && cl.stats[STAT_HEALTH] > 0 && !cl.intermission)
-        {
-            offModel = viewModel("progs/hand.mdl");
-        }
-        setupWeapon(s, HAND_OFF, offModel,
-            cl.stats[STAT_QVR_WEAPONFRAME2]);
+        // Monolith sends model zero when either hand is empty.
+        const auto handModel = [](int modelIndex) {
+            if(!modelIndex && cl.stats[STAT_HEALTH] > 0 && !cl.intermission)
+            {
+                return viewModel("progs/hand.mdl");
+            }
+            return precachedModel(modelIndex);
+        };
+        setupWeapon(s, HAND_MAIN, handModel(cl.stats[STAT_WEAPON]), cl.stats[STAT_WEAPONFRAME]);
+        setupWeapon(s, HAND_OFF, handModel(cl.stats[STAT_QVR_WEAPONMODEL2]), cl.stats[STAT_QVR_WEAPONFRAME2]);
+        setupPumps(); // The moving slide must be placed before its gripping hand.
         setupHeldMagazines(); // (before the hands: a hand holding one wraps it)
         setupGhosts();
         updateFreeSpots(s); // (after the weapons: where an empty hand is on the other's, for the next frame's grip)
@@ -8124,7 +8192,6 @@ extern "C" void VR_SetupViewEntities()
     }
 
     setupMagazines();
-    setupPumps();
     setupSsgParts();
     setupWorldSsgs();
     patchModelFlags();

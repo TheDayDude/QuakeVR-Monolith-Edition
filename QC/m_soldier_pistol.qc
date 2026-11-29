@@ -344,7 +344,7 @@ float() pistolarmy_checkgib =
 
 void() pistolarmy_die =
 {
-	DropEnemyWeapon("weapon_pistol", SetupPistolPickup);
+	DropEnemyWeapon("mvr_loose_pistol", SetupPistolPickup);
 // check for gib
 	if (pistolarmy_checkgib())
 		return;

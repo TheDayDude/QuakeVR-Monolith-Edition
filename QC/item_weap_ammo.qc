@@ -79,7 +79,7 @@ weapon_touch
 void() weapon_touch =
 {
 	float	leave, nsw;
-	if ((self.items == IT_SHOTGUN || self.items == IT_LIGHTNING) && (other.vrbits0 & MVR_TRACKED) && !other.mvr_grabbing_weapon) return;
+	if (self.items == IT_LIGHTNING && (other.vrbits0 & MVR_TRACKED) && !other.mvr_grabbing_weapon) return;
 
 	if (!CheckValidTouch()) return;
     if (self.items == IT_NAILGUN && (other.vrbits0 & MVR_TRACKED)) {
@@ -91,6 +91,22 @@ void() weapon_touch =
 		leave = 1;
 	else
 		leave = 0;
+
+	if (self.items == IT_SHOTGUN && (other.vrbits0 & MVR_TRACKED) &&
+	    (!other.mvr_grabbing_weapon || (other.items & IT_SHOTGUN)))
+	{
+		if (self.classname == "mvr_loose_pistol") return;
+		if (leave)
+		{
+			if (other.mvr_grabbing_weapon) weapon_touch_coop();
+			return;
+		}
+
+		// Turn the map pickup into a pistol that stays on the floor until grabbed.
+		DropEnemyWeapon("mvr_loose_pistol", SetupPistolPickup);
+		ItemTouched();
+		return;
+	}
 	
 	if (leave)
 	{

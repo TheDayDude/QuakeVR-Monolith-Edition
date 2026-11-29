@@ -96,6 +96,58 @@ def tracked_pistol(data):
 
 
 
+def pistol_parts(data, destination):
+    """Split the authored slide from the frame for continuous manual travel.
+
+    Frame 12 moves the slide further back than the receiver. Classify connected
+    triangle components by that motion, preserving UVs and the gun's header.
+    Manual parts use the rest pose so the legacy recoil never moves the grip.
+    """
+    skins, width, height, vertices, triangles, frames = struct.unpack_from("<6i", data, 48)
+    uv = 84 + skins * (4 + width * height)
+    tri = uv + vertices * 12
+    start = tri + triangles * 16
+    stride = 28 + vertices * 4
+    faces = list(struct.iter_unpack("<4i", data[tri:start]))
+    neighbors = {i: set() for i in range(vertices)}
+    for _, a, b, c in faces:
+        for vertex in (a, b, c):
+            neighbors[vertex].update((a, b, c))
+    slide = set()
+    scale_x = struct.unpack_from("<f", data, 8)[0]
+    while neighbors:
+        component = {next(iter(neighbors))}
+        pending = list(component)
+        for vertex in pending:
+            for neighbor in neighbors.pop(vertex):
+                if neighbor not in component:
+                    component.add(neighbor)
+                    pending.append(neighbor)
+        displacement = sum(
+            (data[start + 12 * stride + 28 + i * 4] - data[start + 28 + i * 4]) * scale_x
+            for i in component
+        ) / len(component)
+        if displacement < -2.5:
+            slide.update(component)
+    if not slide or len(slide) == vertices:
+        raise ValueError("Could not separate the pistol slide from its receiver")
+    for name, selected in (("slide", slide), ("body", set(range(vertices)) - slide)):
+        kept = sorted(selected)
+        remap = {old: new for new, old in enumerate(kept)}
+        part_faces = [(f, remap[a], remap[b], remap[c]) for f, a, b, c in faces if a in selected]
+        out = bytearray(data[:uv])
+        struct.pack_into("<2i", out, 60, len(kept), len(part_faces))
+        for i in kept:
+            out.extend(data[uv + i * 12:uv + (i + 1) * 12])
+        for face in part_faces:
+            out.extend(struct.pack("<4i", *face))
+        for _ in range(frames):
+            out.extend(data[start:start + 28])
+            for i in kept:
+                out.extend(data[start + 28 + i * 4:start + 32 + i * 4])
+        (destination / f"mvr_pistol_{name}.mdl").write_bytes(out)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
@@ -117,7 +169,9 @@ def main():
     # The jointed-hand solver reads Quake alias triangles for contact.
     for original, tracked in (("v_trenchmace","v_mvrmace"), ("v_greatsword","v_mvrsword")):
         (dest / (tracked+".mdl")).write_bytes((dest / (original+".mdl")).read_bytes())
-    (dest / "v_mvrpistol.mdl").write_bytes(tracked_pistol((dest / "v_pistol.mdl").read_bytes()))
+    pistol = tracked_pistol((dest / "v_pistol.mdl").read_bytes())
+    (dest / "v_mvrpistol.mdl").write_bytes(pistol)
+    pistol_parts(pistol, dest)
 
 
 if __name__ == "__main__":

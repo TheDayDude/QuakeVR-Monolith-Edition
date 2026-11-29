@@ -470,9 +470,14 @@ void migrate()
     }
     if(vr_wofs_version.value < 33) // the enforcers' rifle's shots, recoil and muzzle flash: where still the old ones
     {
-        const OldDefault fx[] = {{22, Key::ShotPitch, 0.f}, {22, Key::Recoil, 0.f}, {22, Key::RecoilStrength, 1.f},
+        const OldDefault fx[] = {{22, Key::Recoil, 0.f}, {22, Key::RecoilStrength, 1.f},
             {22, Key::Flash, 0.f}};
         takeWhereOld(fx);
+        if(!value(22, Key::ShotFollowModel))
+        {
+            const OldDefault shot[] = {{22, Key::ShotPitch, 0.f}};
+            takeWhereOld(shot);
+        }
     }
     if(vr_wofs_version.value < 34) // the author's, 2026-10-02 evening: where still the old ones
     {

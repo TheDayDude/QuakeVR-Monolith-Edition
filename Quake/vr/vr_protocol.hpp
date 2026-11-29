@@ -126,7 +126,9 @@ enum Stat : int
     STAT_QVR_FOEGRAB,     // the hands holding an enemy (vr_foegrab.cpp): bit 0 the off hand, 1 the main
     STAT_QVR_FOEGRABOFFX, // each holding hand's palm's place on the enemy, in eighths of a unit: the drawn hand is put there
     STAT_QVR_FOEGRABMAINX = STAT_QVR_FOEGRABOFFX + 3,
-    STAT_QVR_END = STAT_QVR_FOEGRABMAINX + 3
+    STAT_MVR_SLIDE_GRAB = STAT_QVR_FOEGRABMAINX + 3,
+    STAT_MVR_SLIDE_TRAVEL,
+    STAT_QVR_END
 };
 
 inline constexpr int numHolsters = 6;

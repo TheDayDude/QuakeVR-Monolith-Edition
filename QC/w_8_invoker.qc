@@ -195,7 +195,7 @@ void() W_FireInvoker =
 	if (self.vrbits0 & MVR_TRACKED) {
         makevectors(self.handrot);
         org = self.handpos + v_up * 6;
-        makevectors(self.v_viewangle);
+        makevectors(self.shotrot);
     }
     vector dir = v_forward;
 	vector up = v_up;

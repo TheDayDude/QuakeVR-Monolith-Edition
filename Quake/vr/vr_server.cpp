@@ -753,6 +753,8 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     const FieldOffsets& f = fields();
 
     const auto stat = [&](int index, int ofs) { statsf[index] = fieldFloatOr(ent, ofs, 0.f); };
+    stat(STAT_MVR_SLIDE_GRAB, f.mvr_slide_grab);
+    stat(STAT_MVR_SLIDE_TRAVEL, f.mvr_slide_travel);
     // A weapon's record (QC vr_weaponinst.qc), from the field referring to it: its magazine, its id.
     const auto inst = [&](int refOfs) -> edict_t* { return weaponInst(ent, refOfs); };
     const auto clip = [&](int refOfs) { edict_t* r = inst(refOfs); return r ? fieldFloatOr(r, f.wi_clip, 0.f) : 0.f; };
