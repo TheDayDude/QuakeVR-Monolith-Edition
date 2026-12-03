@@ -272,7 +272,8 @@ void solveTorso(const hands::State& s, Body& b, float scale = 0.f, bool crouchPo
 
     glm::vec3 hf, hr, hu;
     hands::angleVectors(s.headAngles, hf, hr, hu);
-    const glm::vec3 standingTop = s.head - (hf * vr_body_eye_forward.value + hu * vr_body_eye_up.value) * b.m2w;
+    const glm::vec3 eyeOffset = hf * vr_body_eye_forward.value + hu * vr_body_eye_up.value;
+    const glm::vec3 standingTop = s.head - eyeOffset * b.m2w;
 
     const float torsoLen = glm::distance(bd.pos[Pelvis], bd.pos[Head]) * b.m2w;
 
@@ -295,12 +296,23 @@ void solveTorso(const hands::State& s, Body& b, float scale = 0.f, bool crouchPo
     }
     const float tiltDrop = torsoLen - za::sqrt(torsoLen * torsoLen - tiltReach * tiltReach);
 
+    // At standing height, use a relaxed leg extension with the ankles on the floor. Account for
+    // the standing horizontal offset between the hips and ankles, including the posture settings.
+    const float legReach = (boneLength(ThighL, CalfL) + boneLength(CalfL, FootL)) * 0.998f;
+    const glm::vec3 ankleOffset =
+        eyeOffset + b.fwd * (vr_body_torso_back.value - vr_body_legs_back.value - bd.offset[ThighL].z);
+    const float ankleDistanceSq = ankleOffset.x * ankleOffset.x + ankleOffset.y * ankleOffset.y;
+    const float hipRise = za::sqrt(za::max(0.f, legReach * legReach - ankleDistanceSq));
+    const float standZ = b.floorZ + (bd.pos[FootL].z + hipRise - bd.offset[ThighL].x) * b.m2w;
+
+    // Leave room for relaxed posture and headset movement around the calibrated standing height.
+    // Blend back to the tracked neck as the player lowers into a crouch.
+    const float headDrop = (units::modelEyeHeight * b.m2w - s.headHeight * units::metresToUnits() - tiltDrop) / b.m2w;
+    const float tracked = glm::smoothstep(0.03f, 0.09f, headDrop);
     // How deep the crouch is: 0 standing, 1 with the pelvis at squatting height.
-    const float standZ = b.floorZ + bd.pos[Pelvis].z * b.m2w;
     const float squatZ = b.floorZ + 0.3f * b.m2w;
     const auto depthUnder = [&](const glm::vec3& neck) {
-        const float headDrop = za::max(0.f, b.floorZ + bd.pos[Head].z * b.m2w - neck.z);
-        const float drop = za::max(0.f, headDrop - tiltDrop);
+        const float drop = tracked * za::max(0.f, standZ + torsoLen - neck.z - tiltDrop);
         return standZ > squatZ ? za::min(1.f, drop / (standZ - squatZ)) : 0.f;
     };
 
@@ -309,7 +321,8 @@ void solveTorso(const hands::State& s, Body& b, float scale = 0.f, bool crouchPo
     b.crouchPose = crouchPose ? crouchPoseWeight(depthUnder(standingTop)) : 0.f;
     const float w = b.crouchPose;
     const glm::vec3 top = standingTop - (hf * vr_body_crouch_eye_forward.value + hu * vr_body_crouch_eye_up.value) * (w * b.m2w);
-    const glm::vec3 top0 = top + UP * tiltDrop; // the neck as it would be without the tilt
+    glm::vec3 top0 = top + UP * tiltDrop; // the neck as it would be without the tilt
+    top0.z = glm::mix(standZ + torsoLen, top0.z, tracked);
     const float crouch = depthUnder(top);
     const float tilt = glm::radians(CLAMP(0.f, vr_body_crouch_tilt.value, 80.f)) * crouch;
     float pelvisZ = za::max(top0.z - torsoLen * za::cos(tilt), squatZ);
@@ -332,7 +345,7 @@ void solveTorso(const hands::State& s, Body& b, float scale = 0.f, bool crouchPo
         const float angle = za::asin(za::min(1.f, tiltReach / za::max(glm::length(spine), 1e-3f)));
         turn = glm::mat3_cast(glm::angleAxis(angle, safeNormalize(glm::cross(UP, leanOff / leanLen), b.left)));
     }
-    const glm::vec3 pelvis = top - turn * (top0 - pelvis0);
+    const glm::vec3 pelvis = top0 - UP * tiltDrop - turn * (top0 - pelvis0);
 
     Bone& p = b.bones[Pelvis];
     p = Bone{};

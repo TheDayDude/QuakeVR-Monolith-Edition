@@ -41,6 +41,7 @@ if ($LASTEXITCODE) { throw "Rover model generation failed" }
 foreach ($pattern in "vrbody.mdl","vrbody.md5*","rover_vr_*.tga","hand.mdl","hand_base.mdl","hand_rig*","finger_*.mdl") {
     Copy-Item "$repo/mvr/progs/$pattern" "$Destination/mvr/progs" -Force
 }
+Copy-Item "$repo/mvr/progs/legholster.mdl","$repo/mvr/progs/legholster.mdl_0_norm.png" "$Destination/mvr/progs" -Force
 python "$repo/Misc/monolith_weapon_scale.py" "$Destination/mvr/progs"
 if ($LASTEXITCODE) { throw "Weapon scale calibration failed" }
 New-Item -ItemType Directory -Force "$Destination/mvr/sound/vr" | Out-Null

@@ -1,6 +1,8 @@
 """Fit the headless Rover mesh to QuakeVR's body rig. Run after rover_body.py."""
 import ast
 import math
+from rover_hands import make_hands
+from rover_materials import BRACER_V_START, SKIN_JOIN_V, arm_strip, arm_turn, arm_uv, glove_texture
 from pathlib import Path
 import re
 import shutil
@@ -9,27 +11,48 @@ import sys
 
 body, upstream, out = map(Path, sys.argv[1:])
 rig = upstream / "quakevr/progs"
-template = (rig / "vrbody.md5mesh").read_text()
+template = (rig / "vrbody_lean.md5mesh").read_text()
 header, mesh = template.split("mesh {", 1)
 joints = []
 for name, parent, xyz, rotation in re.findall(r'"(\w+)"\s+(-?\d+) \( ([^)]*) \) \( ([^)]*) \)', header):
     joints.append((name, tuple(map(float, xyz.split())), tuple(map(float, rotation.split()))))
 
 verts, weights, tris = [], [], []
-# Retain the VR arm topology, including the weighted twist rings at the wrists.
+# Join the bare forearm and wrist into one surface. The original bracer's
+# raised rim cuts across the middle of Rover's exposed skin.
 source_weights = re.findall(r'weight \d+ (\d+) ([\d.]+) \( ([^)]*) \)', mesh)
 indices = {}
+skin_join = {}
+bracer_start = {}
 for index, uv, start, count in re.findall(r'vert (\d+) \( ([^)]*) \) (\d+) (\d+)', mesh):
     ws = source_weights[int(start):int(start) + int(count)]
     if not any(joints[int(j)][0].startswith(("upperarm", "fore", "wrist", "hand", "clavicle")) for j, _, _ in ws):
         continue
+    index = int(index)
     u, v = map(float, uv.split())
-    indices[int(index)] = len(verts)
-    verts.append(((512 + u * 256) / 1024, v, len(weights), len(ws)))
+    joint = joints[int(ws[0][0])][0]
+    ring_key = joint[-1], round(12 * arm_turn(u))
+    # Both discarded end caps are centered in their UV tiles and weighted
+    # to the second and third forearm twist joints.
+    if joint.startswith("foretwist2_") and (u, v) in ((.25, .2), (.875, .75)):
+        continue
+    if u > .5 and math.isclose(v, BRACER_V_START, abs_tol=1e-6):
+        bracer_start[index] = ring_key
+        continue
+    if u < .5 and v > SKIN_JOIN_V + 1e-6:
+        continue
+    if u < .5 and math.isclose(v, SKIN_JOIN_V, abs_tol=1e-6):
+        skin_join[ring_key] = len(verts)
+    indices[index] = len(verts)
+    arm_u, arm_v = arm_uv(u, v)
+    verts.append((arm_u, arm_v, len(weights), len(ws)))
     weights.extend((int(j), float(b), tuple(map(float, p.split()))) for j, b, p in ws)
+assert len(bracer_start) == len(skin_join) == 2 * 13
+indices.update((index, skin_join[key]) for index, key in bracer_start.items())
 for face in re.findall(r'tri \d+ (\d+) (\d+) (\d+)', mesh):
-    if all(int(i) in indices for i in face):
-        tris.append(tuple(indices[int(i)] for i in face))
+    corners = tuple(map(int, face))
+    if all(i in indices for i in corners):
+        tris.append(tuple(indices[i] for i in corners))
 
 d = body.read_bytes()
 scale = struct.unpack_from("<3f", d, 8)
@@ -74,7 +97,7 @@ def rover_vertex(i, back):
         t2 = cross(q, t1)
         weights.append((j, bias, tuple(a+2*(w*b+c) for a,b,c in zip(p,t1,t2))))
     verts.append(((s + (width//2 if seam and back else 0) + .5)/1024,
-                  (t+.5)/height, start, len(weights)-start))
+                  (t+.5)/1024, start, len(weights)-start))
     return len(verts)-1
 
 corners = {}
@@ -104,15 +127,17 @@ with (out/"vrbody.md5mesh").open("w", newline="\n") as f:
 palette_src = (upstream/"Misc/quakevr/mdlpolish.py").read_text()
 palette = bytes.fromhex(ast.literal_eval(re.search(r'PALETTE_HEX = (\(.*?\))', palette_src, re.S)[1]))
 bgra = [palette[i:i+3][::-1] + b'\xff' for i in range(0,768,3)]
-arms = (rig/"vrbody_00_00.tga").read_bytes()
-atlas = bytearray(arms[:18])
-struct.pack_into("<HH", atlas, 12, 1024, height)
-for row in range(height):
-    start = 88 + (height-1-row)*width
-    atlas.extend(b''.join(bgra[c] for c in d[start:start+width]))
-    atlas.extend(arms[18+1024*row:18+1024*(row+1)])
-    atlas.extend(bytes(1024))
+# Preserve the original torso tile at its native texel density and give the
+# whole arm a dedicated 480 by 976 wrap. Extend the torso edge into the gutter.
+strip = arm_strip()
+atlas = bytearray(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, 1024, 1024, 32, 8))
+for row in reversed(range(1024)):
+    start = 88 + min(row,height-1)*width
+    atlas.extend(b"".join(bgra[c] for c in d[start:start+width]))
+    atlas.extend(strip[row])
 (out/"rover_vr_00_00.tga").write_bytes(atlas)
-for pattern in ("vrbody.mdl","vrbody.md5anim","hand.mdl","hand_base.mdl","finger_*.mdl","hand_rig*"):
-    for asset in rig.glob(pattern):
-        shutil.copyfile(asset, out/asset.name)
+for name in ("vrbody.mdl", "vrbody.md5anim", "hand_rig.mdl", "hand_rig.md5anim"):
+    shutil.copyfile(rig/name, out/name)
+
+make_hands(rig, out)
+glove_texture(rig, out, palette)

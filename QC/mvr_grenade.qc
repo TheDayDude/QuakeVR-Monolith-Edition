@@ -1,5 +1,6 @@
 .float gren_loaded, gren_wait_release;
 .entity gren_held;
+.float gren_held_main;
 
 void() MVR_ReturnGrenade =
 {
@@ -15,6 +16,22 @@ vector() MVR_GrenadeSocket =
     return self.handpos + 0.60*(10.7*v_forward + 8.1*v_up);
 }
 
+void() MVR_PlaceHeldGrenade =
+{
+    self.gren_held_main = self.mvr_using_offhand;
+    makevectors(self.offhandrot);
+    float side = self.gren_held_main ? -1 : 1;
+    // Approximate the other player's grip in world space. The local view
+    // fits the same canister to the measured finger rig.
+    setorigin(self.gren_held, self.offhandpos - 1.17*v_forward - 1.98*v_up + side*v_right);
+    vector axis = v_up + 0.06*v_forward + 0.1*side*v_right;
+    vector palm = side*v_right;
+    vector model_angles = vectoangles2(axis);
+    makevectors([-model_angles_x, model_angles_y, 0]);
+    model_angles_z = vectoyaw2([palm*v_up, palm*v_right, 0]);
+    self.gren_held.angles = model_angles;
+}
+
 void() MVR_GrenadeFrame =
 {
     if (!(self.vrbits0 & MVR_TRACKED) || self.weapon != IT_GRENADE_LAUNCHER || self.health <= 0) {
@@ -22,10 +39,9 @@ void() MVR_GrenadeFrame =
         return;
     }
     if (!self.button0) self.gren_wait_release = 0;
-    if (self.nail_off || self.mvr_offweapon || (self.vrbits0 & 131072)) MVR_ReturnGrenade();
+    if (MVR_GunSupportBusy()) MVR_ReturnGrenade();
     else if (self.gren_held) {
-        setorigin(self.gren_held,self.offhandpos);
-        self.gren_held.angles = self.offhandrot;
+        MVR_PlaceHeldGrenade();
         if (vlen(self.offhandpos-MVR_GrenadeSocket()) <= 4) {
             remove(self.gren_held);
             self.gren_held = world;
@@ -38,8 +54,7 @@ void() MVR_GrenadeFrame =
         self.ammo_rockets--;
         self.gren_held = spawn();
         setmodel(self.gren_held,"progs/mvr_canister.mdl");
-        self.gren_held.angles = self.offhandrot;
-        setorigin(self.gren_held,self.offhandpos);
+        MVR_PlaceHeldGrenade();
     }
     self.weaponframe = self.gren_loaded;
     self.currentammo = self.gren_loaded;

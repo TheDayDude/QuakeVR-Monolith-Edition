@@ -20,6 +20,7 @@ void() MVR_StopMMML =
 vector() MVR_MMMLSocket =
 {
     makevectors(self.handrot);
+    if (self.mvr_using_offhand) v_right = -v_right;
     return self.handpos + 0.60*(14.3*v_forward - 9.75*v_right + 7.8*v_up);
 }
 
@@ -27,6 +28,7 @@ void() MVR_MMMLMissile =
 {
     float index = 8-self.mmml_remaining;
     makevectors(self.handrot);
+    if (self.mvr_using_offhand) v_right = -v_right;
     vector target = self.handpos + 0.60*(v_forward*24 + v_right*(5.1-3.4*(index & 3))
                     + v_up*(index < 4 ? 9.5 : 6.1));
     traceline(self.handpos,target,FALSE,self);
@@ -66,7 +68,7 @@ void() MVR_MMMLFrame =
         }
         return;
     }
-    if (self.nail_off || self.mvr_offweapon || (self.vrbits0 & 131072)) MVR_ReturnMMMLRack();
+    if (MVR_GunSupportBusy()) MVR_ReturnMMMLRack();
     else if (self.mmml_held) {
         setorigin(self.mmml_held,self.offhandpos);
         self.mmml_held.angles = self.offhandrot;

@@ -48,7 +48,10 @@ float() weaponanim_flakshotgun =
 	SuperDamageSound();
 	W_FireFlakShotgun();
 
-	if (tracked) return TRUE;
+	if (tracked) {
+		weaponfired(self, self.mvr_using_offhand ? 0 : 1);
+		return TRUE;
+	}
 	self.weaponframe = 11;
 	
 	self.think = weaponanim_flakshotgun_loop;

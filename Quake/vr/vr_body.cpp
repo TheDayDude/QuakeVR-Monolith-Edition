@@ -235,6 +235,15 @@ constexpr float SURFACE_CLEARANCE = 1.5f; // units the holster (a hand's reach t
 
 [[nodiscard]] HolsterPlate plateOnTheBody(const hands::State& standing, Holster holster, const glm::vec3& pos)
 {
+    if(holster == LeftShoulder || holster == RightShoulder)
+    {
+        const auto [m2w, torsoScale, axis] = torsoShape();
+        const glm::vec3 fwd = hands::forward({0.f, standing.bodyYaw, 0.f});
+        const glm::vec3 right{fwd.y, -fwd.x, 0.f};
+        const float side = glm::dot(pos - standing.head, right) / (0.19f * torsoScale * m2w);
+        const float rear = axis - 0.12f * torsoScale * m2w * za::sqrt(za::max(0.f, 1.f - side * side));
+        return {-fwd, {0.f, 0.f, 1.f}, rear - glm::dot(pos - standing.head, fwd)};
+    }
     return plateOnTheRing(standing, holster == LeftHip || holster == RightHip, pos);
 }
 
@@ -345,7 +354,7 @@ void onBothThighs(const avatar::Follower& follow, glm::vec3& pos)
     const avatar::Part part = holster == LeftHip || holster == RightHip ? avatar::Part::Pelvis : avatar::Part::Chest;
     const glm::vec3 pos = onTheBody(standing, holster, legacyHolsterPosition(standing, holster));
     glm::vec3 now = follow(part, pos);
-    const bool onBody = plate && isOnTheBody(holster);
+    const bool onBody = plate && vr_body_mode.value >= 1.f;
     if(onBody)
     {
         // The Follower moves points rigidly: directions follow as the difference of two.

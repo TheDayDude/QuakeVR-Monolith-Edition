@@ -11,6 +11,7 @@ string(entity gun) MVR_NailModel =
 
 .float vr_rigid;
 .vector handvel, offhandvel, handavel, offhandavel;
+.vector mvr_held_ammo_forward, mvr_held_ammo_up, mvr_held_ammo_spin;
 void(entity shooter, float hand) weaponfired = #0;
 .float nail_eject, nail_trigger, nail_nextshot;
 .vector offhandrot, offmuzzlepos, offshotrot;
@@ -51,6 +52,7 @@ void() MVR_SplitNailguns =
     makevectors(other.angles);
     vector side = v_right;
     float remaining = self.ammo_nails;
+    entity pickup = self, player = other;
     for (float i = -1; i <= 1; i += 2) {
         entity gun = spawn();
         gun.nail_rounds = min(30, i < 0 ? ceil(remaining / 2) : remaining);
@@ -58,6 +60,12 @@ void() MVR_SplitNailguns =
         gun.nail_loaded = gun.nail_ready = gun.nail_rounds > 0;
         MVR_PutNailDown(gun, self.origin + '0 0 12');
         gun.velocity = side * (60*i) + '0 0 65';
+        if (i < 0 && player.mvr_grabbing_weapon) {
+            self = player;
+            if (MVR_CanPickUpLooseWeapon(self.mvr_grabbing_offhand, gun))
+                MVR_PickUpLooseWeapon(self.mvr_grabbing_offhand, gun);
+            self = pickup;
+        }
     }
     other.ammo_nails = min(MAX_AMMO_NAILS, other.ammo_nails + remaining);
     self.solid = SOLID_NOT;
@@ -77,15 +85,66 @@ void() MVR_ResetNails =
     self.weaponframe2 = self.weapon2 = 0;
 }
 
-entity(vector pos) MVR_FindNailgun =
+void(entity part, vector grip_angles) MVR_SwingHeldAmmo =
 {
-    entity best = world, gun = world;
-    float reach = 12;
-    while ((gun = find(gun,classname,"mvr_loose_nailgun"))) {
-        float dist = vlen(pos-gun.origin);
-        if (dist < reach) { best = gun; reach = dist; }
+    makevectors(grip_angles);
+    vector forward = part.mvr_held_ammo_forward;
+    vector up = part.mvr_held_ammo_up;
+    vector right = CrossProduct(forward, up);
+
+    // Work in world axes so the spring can follow a wrist turn through vertical.
+    vector error_axis = 0.5 * (CrossProduct(forward, v_forward) +
+        CrossProduct(right, v_right) + CrossProduct(up, v_up));
+    float sine = vlen(error_axis);
+    float cosine = 0.5 * (forward*v_forward + right*v_right + up*v_up - 1);
+    if (forward == '0 0 0' || (sine < 0.001 && cosine < 0)) {
+        // Initialize on pickup or align directly at an ambiguous half turn.
+        part.mvr_held_ammo_forward = v_forward;
+        part.mvr_held_ammo_up = v_up;
+        part.mvr_held_ammo_spin = '0 0 0';
+        part.angles = grip_angles;
+        part.angles_x = -grip_angles_x;
+        return;
     }
-    return best;
+
+    vector error = '0 0 0';
+    if (sine >= 0.001)
+        error = normalize(error_axis) * vectoyaw2([cosine, sine, 0]);
+    // Damped spring around the grip, with angular velocity in degrees per second.
+    float dt = min(frametime, 0.05);
+    vector spin = (part.mvr_held_ammo_spin + error * (180 * dt)) * (1 / (1 + 18 * dt));
+    float speed = vlen(spin);
+    if (speed <= 0) return;
+    vector axis = normalize(spin);
+    part.mvr_held_ammo_spin = spin;
+    part.mvr_held_ammo_forward = forward = normalize(rotateVectorAround(forward, axis, speed * dt));
+    part.mvr_held_ammo_up = up = normalize(rotateVectorAround(up, axis, speed * dt));
+
+    vector model_angles = vectoangles2(forward);
+    makevectors([-model_angles_x, model_angles_y, 0]);
+    model_angles_z = vectoyaw2([up*v_up, up*v_right, 0]);
+    // Keep the transmitted Euler angles continuous across the vertical pose.
+    vector alternate = [180 - model_angles_x, model_angles_y + 180, model_angles_z + 180];
+    if (vlensqr(normalizeAngles180(alternate - part.angles)) <
+        vlensqr(normalizeAngles180(model_angles - part.angles)))
+        model_angles = alternate;
+    part.angles = normalizeAngles180(model_angles);
+}
+
+void(entity mag, vector throw_velocity, vector spin) MVR_DropNailMag =
+{
+    mag.classname = "mvr_loose_nailmag";
+    mag.owner = world;
+    mag.movetype = MOVETYPE_TOSS;
+    mag.solid = SOLID_TRIGGER;
+    mag.vr_rigid = TRUE;
+    mag.velocity = throw_velocity;
+    mag.avelocity = '0 0 0';
+    mag.vr_spin = spin;
+    if (mag.spiker) setsize(mag, '-2.3 -0.8 -2.7', '3.3 0.8 6');
+    else setsize(mag, '-3.7 -1.4 -6.1', '3.5 1.5 2.9');
+    mag.think = SUB_Remove;
+    mag.nextthink = time + (mag.nail_rounds ? 120 : 4);
 }
 
 void(float off) MVR_NailHand =
@@ -107,6 +166,8 @@ void(float off) MVR_NailHand =
             gun.avelocity = off ? self.offhandavel : self.handavel;
             if (off) {
                 self.nail_off = world;
+                // Older saves can have an inventory bit for the off-hand gun.
+                if (!self.nail_main) self.items &~= IT_NAILGUN;
                 self.weaponmodel2 = string_null;
                 self.weapon2 = self.weaponframe2 = 0;
             } else {
@@ -116,42 +177,13 @@ void(float off) MVR_NailHand =
             }
             return;
         }
-        if (!gun && (self.vrbits0 & grip) && !(self.vrbits0 & (grip*2))) {
-            gun = MVR_FindNailgun(pos);
-            if (!gun) return;
-            if (!off) {
-                if (self.weapon != IT_NO_WEAPON) return;
-                self.items |= IT_NAILGUN;
-                self.mvr_drawing = TRUE;
-                float changed = W_ChangeWeapon(IT_NAILGUN,FALSE);
-                self.mvr_drawing = FALSE;
-                if (changed != WEAPONSTAT_AVAILABLE) {
-                    self.items &~= IT_NAILGUN;
-                    return;
-                }
-                self.nail_main = gun;
-            } else {
-                if (self.mvr_offweapon) return;
-                self.nail_off = gun;
-                self.weapon2 = IT_NAILGUN;
-                self.weaponmodel2 = "progs/v_mvrnail.mdl";
-            }
-            gun.classname = "mvr_held_nailgun";
-            gun.owner = self;
-            gun.solid = SOLID_NOT;
-            gun.movetype = MOVETYPE_NONE;
-            gun.vr_rigid = FALSE;
-            gun.flags &~= FL_ONGROUND;
-            gun.velocity = gun.avelocity = '0 0 0';
-            gun.model = string_null;
-            gun.modelindex = 0;
-        }
     }
     if (!gun || (!off && self.weapon != IT_NAILGUN)) return;
     makevectors(rot);
     vector delta = support-pos;
     float available = off ? self.weapon == IT_NO_WEAPON : !self.nail_off && !self.mvr_offweapon;
-    available = available && !(self.vrbits0 & (off ? 262144 : 131072));
+    available = available && !(self.vrbits0 & (off ? 262144 : 131072)) &&
+        !self.mvr_pistol_round[!off];
     if (gun.spiker && eject && !gun.nail_eject) {
         gun.spiker_safe = !gun.spiker_safe;
         if (gun.spiker_safe) centerprint(self, "Spiker safety on");
@@ -163,13 +195,12 @@ void(float off) MVR_NailHand =
     if ((magselect || (!gun.spiker && eject && !gun.nail_eject)) && gun.nail_loaded) {
         entity spent = spawn();
         setmodel(spent,gun.spiker ? "progs/spikermag.mdl" : "progs/mvr_nailmag.mdl");
-        setorigin(spent,pos+model_factor*(v_forward*(gun.spiker ? 8 : 13)-v_up*(gun.spiker ? 2 : 4)));
-        spent.classname = "mvr_loose_nailmag";
         spent.spiker = gun.spiker;
         spent.nail_rounds = gun.nail_rounds;
-        spent.movetype = MOVETYPE_TOSS;
-        spent.think = SUB_Remove;
-        spent.nextthink = time+(spent.nail_rounds ? 120 : 4);
+        spent.angles = rot;
+        spent.angles_x = -rot_x;
+        setorigin(spent, pos+model_factor*(v_forward*(gun.spiker ? 8 : 13)-v_up*(gun.spiker ? 2 : 4)));
+        MVR_DropNailMag(spent, off ? self.offhandvel : self.handvel, off ? self.offhandavel : self.handavel);
         gun.nail_ready = gun.nail_loaded = gun.nail_rounds = 0;
     }
     gun.nail_eject = eject;
@@ -178,7 +209,7 @@ void(float off) MVR_NailHand =
     float pouch = (off ? self.mainhand_hotspot : self.offhand_hotspot) == 12;
     if (available) {
         if (self.nail_mag && self.nail_mag.owner == gun) {
-            setorigin(self.nail_mag,support);
+            setorigin(self.nail_mag, support);
             if (!gun.nail_loaded && grasp && vlen(delta-model_factor*(v_forward*(gun.spiker ? 8 : 13)-v_up*(gun.spiker ? 2 : 3))) < 5) {
                 gun.nail_loaded = TRUE;
                 gun.nail_rounds = self.nail_mag.nail_rounds;
@@ -189,22 +220,20 @@ void(float off) MVR_NailHand =
                     self.ammo_nails += self.nail_mag.nail_rounds;
                     remove(self.nail_mag);
                 } else {
-                    self.nail_mag.classname = "mvr_loose_nailmag";
-                    self.nail_mag.owner = world;
-                    self.nail_mag.movetype = MOVETYPE_TOSS;
-                    self.nail_mag.think = SUB_Remove;
-                    self.nail_mag.nextthink = time+120;
+                    MVR_DropNailMag(self.nail_mag, off ? self.handvel : self.offhandvel,
+                        off ? self.handavel : self.offhandavel);
                 }
                 self.nail_mag = world;
             }
         } else if (!self.nail_mag && grasp && !(self.vrbits0 & (off ? 16 : 4)) && pouch && self.ammo_nails > 0) {
             self.nail_mag = spawn();
+            self.nail_mag.classname = "mvr_held_nailmag";
             self.nail_mag.owner = gun;
             self.nail_mag.spiker = gun.spiker;
             self.nail_mag.nail_rounds = min(30,self.ammo_nails);
             self.ammo_nails -= self.nail_mag.nail_rounds;
             setmodel(self.nail_mag,gun.spiker ? "progs/spikermag.mdl" : "progs/mvr_nailmag.mdl");
-            setorigin(self.nail_mag,support);
+            setorigin(self.nail_mag, support);
         } else if (!self.nail_mag && grasp && !(self.vrbits0 & (off ? 16 : 4))) {
             entity mag = world;
             float nearest = 7;
@@ -219,15 +248,20 @@ void(float off) MVR_NailHand =
                 self.nail_mag.classname = "mvr_held_nailmag";
                 self.nail_mag.owner = gun;
                 self.nail_mag.movetype = MOVETYPE_NONE;
-                self.nail_mag.velocity = self.nail_mag.avelocity = '0 0 0';
+                self.nail_mag.solid = SOLID_NOT;
+                self.nail_mag.vr_rigid = FALSE;
+                self.nail_mag.velocity = self.nail_mag.avelocity = self.nail_mag.vr_spin = '0 0 0';
                 self.nail_mag.nextthink = 0;
-                setorigin(self.nail_mag,support);
+                self.nail_mag.mvr_held_ammo_forward = '0 0 0';
+                setorigin(self.nail_mag, support);
             }
         }
     }
     if (gun.spiker) {
-        if (available && !gun.spiker_safe && helper && !gun.nail_trigger && !magselect)
-            gun.nail_ready = gun.nail_loaded;
+        if (available && !gun.spiker_safe && helper && !gun.nail_trigger && !magselect && gun.nail_loaded) {
+            gun.nail_ready = TRUE;
+            sound(self, CHAN_ITEM, "vr/bolt_release.wav", 0.9, ATTN_NORM);
+        }
     } else if (available && gun.nail_loaded) {
         float along = delta*v_forward;
         if (helper && !gun.nail_trigger && vlen(delta-model_factor*(v_forward*10+v_up*6)) < 5) {
@@ -237,9 +271,15 @@ void(float off) MVR_NailHand =
         }
         if (gun.nail_pull) {
             progress = min(1,max(0,(gun.nail_start-along)/(2.8*model_factor)));
-            if (progress == 1) gun.nail_full = TRUE;
+            if (progress == 1 && !gun.nail_full) {
+                gun.nail_full = TRUE;
+                if (helper) sound(self, CHAN_ITEM, "vr/bolt_pull.wav", 0.8, ATTN_NORM);
+            }
             if (!helper) {
-                if (gun.nail_full) gun.nail_ready = TRUE;
+                if (gun.nail_full) {
+                    gun.nail_ready = TRUE;
+                    sound(self, CHAN_ITEM, "vr/bolt_release.wav", 0.9, ATTN_NORM);
+                }
                 gun.nail_pull = progress = 0;
             }
         }
@@ -265,6 +305,8 @@ void(float off) MVR_NailHand =
         float phase = floor(max(0, .20 - (gun.nail_nextshot-time)) * 25);
         gun.frame = phase == 0 ? 7 : min(6, 2 + phase);
     }
+    if (self.nail_mag && self.nail_mag.owner == gun)
+        MVR_SwingHeldAmmo(self.nail_mag, off ? self.handrot : self.offhandrot);
     if (off) self.weaponframe2 = gun.frame;
     else { self.weaponframe = gun.frame; self.currentammo = gun.nail_rounds; }
 }

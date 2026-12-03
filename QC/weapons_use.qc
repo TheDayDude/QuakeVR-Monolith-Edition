@@ -59,6 +59,7 @@ void() W_Precache =
 	precache_model ("progs/bullet_casing.mdl");
 	precache_model ("progs/pistol_mag.mdl");
     precache_model("progs/v_mvrpistol.mdl");
+    precache_model("progs/mvr_pistol_round.mdl");
     precache_sound("vr/bolt_pull.wav");
     precache_sound("vr/bolt_release.wav");
     precache_model("progs/v_mvrmace.mdl");
@@ -513,6 +514,7 @@ Called every frame so impulse events can be handled as well as possible
 */
 void() W_WeaponFrame =
 {
+    MVR_FireOffPistol();
     KnightFrame();
 	if (KnightWeapon(self.weapon)) {
         self.attackhold = self.button0 && self.attackpressed;
@@ -578,7 +580,8 @@ float() W_BestWeapon =
 float(float weap, entity cl) W_CheckWeapon =
 {
 	weaponclass_t weapcl = weaponsclass[getWeapon(weap)];
-	if ((cl.vrbits0 & MVR_TRACKED) && MVR_WeaponStoredFor(cl, weap)) return WEAPONSTAT_NOWEAPON;
+	if ((cl.vrbits0 & MVR_TRACKED) && !(cl.mvr_using_offhand && cl.weapon == weap) &&
+	    MVR_WeaponStoredFor(cl, weap)) return WEAPONSTAT_NOWEAPON;
 
 	//if (has_gorgon(cl) && weap == IT_AXE) return WEAPONSTAT_AVAILABLE;
 	if (has_berserk(cl) && weap == IT_AXE) return WEAPONSTAT_AVAILABLE;

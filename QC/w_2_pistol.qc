@@ -24,7 +24,7 @@ float() weaponanim_pistol =
 	if (self.attack_finished > time)
 		return FALSE;
 
-	if ((self.vrbits0 & MVR_TRACKED) && (self.attackhold || self.mvr_pistol_phase || self.mvr_slide_grab || self.mvr_slide_travel > 0 || self.pistol_ammo_count <= 0)) return FALSE;
+	if ((self.vrbits0 & MVR_TRACKED) && (self.attackhold || self.mvr_slide_grab || self.mvr_slide_travel > 0 || !MVR_PistolHasRound(self))) return FALSE;
 
 	// detects if a reload is still happening without having to rely on attack_finished
 	if (self.think == weaponanim_reloadpistol_loop) 
@@ -61,15 +61,9 @@ float() weaponanim_pistol =
 	SuperDamageSound();
 	
 			
-	W_FirePistol(); //fancy tracers and all that
+	W_FirePistol(FALSE);
 	
-	// --------------------------------
-	// Low Ammo Alert
-	if 	(self.pistol_ammo_count ==  0) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 1, ATTN_NORM);
-	else if (self.pistol_ammo_count ==  1) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 0.85, ATTN_NORM);
-	else if (self.pistol_ammo_count ==  2) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 0.7, ATTN_NORM);	
-	else if (self.pistol_ammo_count ==  3) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 0.55, ATTN_NORM);	
-	// --------------------------------
+	PistolAmmoAlert(self.pistol_ammo_count);
 
 	self.weaponframe = 11;
 	
@@ -169,7 +163,15 @@ void() weaponanim_reloadpistol_loop =
 
 //=====================================================================================================================
 
-void() W_FirePistol =
+void(float rounds) PistolAmmoAlert =
+{
+	if (rounds ==  0) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 1, ATTN_NORM);
+	else if (rounds ==  1) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 0.85, ATTN_NORM);
+	else if (rounds ==  2) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 0.7, ATTN_NORM);
+	else if (rounds ==  3) sound (self, CHAN_AUTO, "pistol/ammo_rattle.wav", 0.55, ATTN_NORM);
+}
+
+void(float off) W_FirePistol =
 {
 	sound (self, CHAN_AUTO, "pistol/pistol_fire.wav", 0.6, ATTN_NORM);
 	sound_pistol_fire(0.3);
@@ -179,8 +181,8 @@ void() W_FirePistol =
 	vector org_eye = self.origin + self.view_ofs;
 	vector spread;
 	if (self.vrbits0 & MVR_TRACKED) {
-		makevectors(self.shotrot);
-		org_eye = self.muzzlepos;
+		makevectors(off ? self.offshotrot : self.shotrot);
+		org_eye = off ? self.offmuzzlepos : self.muzzlepos;
 		org_gun = org_eye;
 	}
 
@@ -380,6 +382,18 @@ void() DropMagTouch1 =
 void() Drop_PistolMag =
 {
 	if (intermission) return;
+	if (self.vrbits0 & MVR_TRACKED) {
+		makevectors(self.handrot);
+		entity dropped = spawn();
+		setmodel(dropped, "progs/pistol_mag.mdl");
+		setorigin(dropped, self.handpos - v_up * 3);
+		dropped.angles = self.handrot;
+		dropped.angles_x = -self.handrot_x;
+		dropped.count = self.mvr_pistol_phase == MVR_NEEDS_SLIDE ?
+			self.mvr_seated_rounds : self.pistol_ammo_count - MVR_PistolHasRound(self);
+		MVR_DropPistolMag(dropped, self.handvel - v_up * 30, self.handavel);
+		return;
+	}
 	
 	makevectors (self.v_angle);
 

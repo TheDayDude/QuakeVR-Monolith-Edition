@@ -35,10 +35,9 @@ void() weapon_touch_coop =
 	self.target4 = string_null;
 }
 
-void(entity to) weapon_give =
+void(entity to, float load) weapon_pickup_ammo =
 {
-    // Move part of a first pickup's included ammunition into the weapon.
-    if ((to.vrbits0 & MVR_TRACKED) && !(to.items & self.items)) {
+    if (load) {
         if (self.items == IT_SUPER_SHOTGUN && self.ammo_shells > 0) {
             to.flak_chamber = 1;
             to.flak_tube = min(7, self.ammo_shells - 1);
@@ -55,11 +54,17 @@ void(entity to) weapon_give =
             to.ammo_rockets -= 4;
         }
     }
-    to.items |= self.items;
 	to.ammo_shells += self.ammo_shells;
 	to.ammo_nails += self.ammo_nails;
 	to.ammo_rockets += self.ammo_rockets;
 	to.ammo_cells += self.ammo_cells;
+}
+
+void(entity to) weapon_give =
+{
+	// Move part of a first tracked pickup's included ammunition into the weapon.
+	weapon_pickup_ammo(to, (to.vrbits0 & MVR_TRACKED) && !(to.items & self.items));
+	to.items |= self.items;
 		
 	bound_ammo(to);
 
@@ -79,7 +84,9 @@ weapon_touch
 void() weapon_touch =
 {
 	float	leave, nsw;
-	if (self.items == IT_LIGHTNING && (other.vrbits0 & MVR_TRACKED) && !other.mvr_grabbing_weapon) return;
+	float drop_pickup = MVR_WalkoverWithWeapon(other);
+	if (self.items == IT_LIGHTNING && (other.vrbits0 & MVR_TRACKED) &&
+	    !other.mvr_grabbing_weapon && !drop_pickup) return;
 
 	if (!CheckValidTouch()) return;
     if (self.items == IT_NAILGUN && (other.vrbits0 & MVR_TRACKED)) {
@@ -92,20 +99,32 @@ void() weapon_touch =
 	else
 		leave = 0;
 
-	if (self.items == IT_SHOTGUN && (other.vrbits0 & MVR_TRACKED) &&
-	    (!other.mvr_grabbing_weapon || (other.items & IT_SHOTGUN)))
+	if (self.items == IT_SHOTGUN && (other.vrbits0 & MVR_TRACKED))
 	{
-		if (self.classname == "mvr_loose_pistol") return;
-		if (leave)
+		float grab_off = other.mvr_grabbing_weapon && other.mvr_grabbing_offhand;
+		if (leave && grab_off && (other.weapon2 || MVR_WeaponStoredFor(other, IT_SHOTGUN) ||
+		    (other.items & IT_SHOTGUN))) return;
+		if (!leave || grab_off)
 		{
-			if (other.mvr_grabbing_weapon) weapon_touch_coop();
+			entity pistol = spawn();
+			pistol.weapon = IT_SHOTGUN;
+			pistol.weaponmodel = MVR_HolsterModel(IT_SHOTGUN, FALSE);
+			pistol.pistol_ammo_count = 10;
+			pistol.mvr_pistol_load_saved = TRUE;
+			pistol.angles = '0 0 90';
+			MVR_PutWeaponDown(pistol, self.origin + '0 0 8');
+			if (other.mvr_grabbing_weapon) {
+				entity pistol_pickup = self;
+				self = other;
+				if (MVR_CanPickUpLooseWeapon(self.mvr_grabbing_offhand, pistol))
+					MVR_PickUpLooseWeapon(self.mvr_grabbing_offhand, pistol);
+				self = pistol_pickup;
+			}
+			if (leave) weapon_touch_coop();
+			else ItemTouched();
 			return;
 		}
-
-		// Turn the map pickup into a pistol that stays on the floor until grabbed.
-		DropEnemyWeapon("mvr_loose_pistol", SetupPistolPickup);
-		ItemTouched();
-		return;
+		if (!other.mvr_grabbing_weapon) return;
 	}
 	
 	if (leave)
@@ -119,12 +138,31 @@ void() weapon_touch =
 	
 	if (self.items & other.items) nsw = TRUE;
 
-	weapon_give(other);
-	// change to the weapon
-	if (nsw)
-		SUB_CallAsSelf(W_ResetWeaponState, other);
-	else
-		W_BetterWeapon(other, self.items);
+	if (drop_pickup && !nsw) {
+		// Weapons-stay pickups remain available for an intentional grab.
+		if (leave) return;
+		entity gun = spawn();
+		gun.weapon = self.items;
+		gun.weaponmodel = MVR_HolsterModel(gun.weapon, FALSE);
+		weapon_pickup_ammo(gun, TRUE);
+		if (gun.weapon == IT_GRENADE_LAUNCHER) gun.frame = gun.gren_loaded;
+		if (gun.weapon == IT_ROCKET_LAUNCHER) gun.frame = 8 * gun.mmml_loaded;
+		gun.angles = '0 0 90';
+		MVR_PutWeaponDown(gun, self.origin + '0 0 8');
+		self.solid = SOLID_NOT;
+	} else {
+		weapon_give(other);
+		if (nsw)
+			SUB_CallAsSelf(W_ResetWeaponState, other);
+		else if ((other.vrbits0 & MVR_TRACKED) && other.mvr_grabbing_weapon &&
+		         other.mvr_grabbing_offhand && !other.weapon2) {
+			entity pickup = self;
+			self = other;
+			MVR_EquipOffPickup(pickup.items);
+			self = pickup;
+		} else
+			W_BetterWeapon(other, self.items);
+	}
 
 	if (coop == 1)
 	{

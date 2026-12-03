@@ -1177,6 +1177,7 @@ struct Held
     glm::vec3 lastPos{0.f};
     glm::mat3 lastRot{1.f};
     unsigned generation{0}; // props::settingsGeneration() its place is for
+    float canisterTwist{0.f}, canisterTwistSpeed{0.f};
     // Held in both hands until now (leaveBoth): drawn eased from where both had it (fromPos, fromRot: world) onto its
     // place in this hand, as the hand eases off its grip onto the controller (handEaseTime).
     double fromSince{-1.0};
@@ -1524,12 +1525,34 @@ void holdFrame(int h, const hands::State& s, int bothEnt)
     entity_t& e = cl_entities[hd.ent];
     const bool brush = e.model->type == mod_brush;
     const glm::mat3 hand = held::axesFromAngles(&s.rot[h][0], true);
-    if(!hd.placed)
+    if(!strcmp(e.model->name, "progs/mvr_canister.mdl"))
     {
-        hd.since = cl.time;
+        const grip::HandFrame frame = grip::handFrame(h, h == 0, true);
+        const glm::vec3 axis = frame.channelDir;
+        const glm::vec3 across = glm::normalize(glm::cross(frame.palmNormal, axis));
+        const glm::vec3 normal = glm::cross(axis, across);
+        const float gap = glm::dot(frame.channelPoint - frame.palm, normal);
+        hd.pos = frame.channelPoint + normal * za::max(0.f, 0.95f - gap);
+
+        // The casing can twist a little under the fingers during a wrist turn.
+        // Keep its long axis and center in the grip while the twist settles.
+        const float dt = za::clamp(static_cast<float>(host_frametime), 0.f, 0.033f);
+        const float wristSpeed = glm::dot(s.angVel[h], hand * axis);
+        hd.canisterTwistSpeed += (-140.f * hd.canisterTwist - 5.f * wristSpeed - 18.f * hd.canisterTwistSpeed) * dt;
+        hd.canisterTwist = za::clamp(hd.canisterTwist + hd.canisterTwistSpeed * dt, -0.26f, 0.26f);
+        const glm::quat twist = glm::angleAxis(hd.canisterTwist, glm::vec3{1.f, 0.f, 0.f});
+        // The authored cylinder rises slightly along model X.
+        const glm::quat meshTilt = glm::angleAxis(0.09f, glm::vec3{0.f, 1.f, 0.f});
+        hd.rot = glm::mat3{axis, across, normal} * glm::mat3_cast(twist * meshTilt);
+        hd.model = e.model;
+        hd.placed = true;
     }
-    if(!hd.placed || cl.time - hd.since < placeTime)
+    else if(!hd.placed || cl.time - hd.since < placeTime)
     {
+        if(!hd.placed)
+        {
+            hd.since = cl.time;
+        }
         if(!serverInHand(hd.ent, h, e.model, hd.pos, hd.rot))
         {
             // A remote server: from where it has it, and this frame's controller.

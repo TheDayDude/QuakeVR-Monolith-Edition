@@ -755,18 +755,24 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     const auto stat = [&](int index, int ofs) { statsf[index] = fieldFloatOr(ent, ofs, 0.f); };
     stat(STAT_MVR_SLIDE_GRAB, f.mvr_slide_grab);
     stat(STAT_MVR_SLIDE_TRAVEL, f.mvr_slide_travel);
+    statsf[STAT_MVR_FLAK_LOADED] =
+        fieldFloatOr(ent, f.flak_tube, 0.f) + (fieldFloatOr(ent, f.flak_chamber, 0.f) == 1.f);
     // A weapon's record (QC vr_weaponinst.qc), from the field referring to it: its magazine, its id.
     const auto inst = [&](int refOfs) -> edict_t* { return weaponInst(ent, refOfs); };
     const auto clip = [&](int refOfs) { edict_t* r = inst(refOfs); return r ? fieldFloatOr(r, f.wi_clip, 0.f) : 0.f; };
 
-    statsf[STAT_QVR_WEAPON] = ent->v.weapon;
+    // Monolith's IT_NO_WEAPON is an item bit. The VR client uses zero for an empty hand.
+    constexpr float monolithNoWeapon = 128.f;
+    const bool monolith = f.mvr_offweapon >= 0;
+    const auto handWeapon = [&](float id) { return monolith && id == monolithNoWeapon ? 0.f : id; };
+    statsf[STAT_QVR_WEAPON] = handWeapon(ent->v.weapon);
 
     // The VR progs keep the main hand's ammo type (AID_*) in .currentammo; the classic status bar
     // shows STAT_AMMO as a count.
     statsf[STAT_AMMO] = fieldFloatOr(ent, f.ammocounter, ent->v.currentammo);
 
     statsf[STAT_ACTIVEWEAPON] = static_cast<float>(VR_ActiveWeaponStat(ent));
-    stat(STAT_QVR_WEAPON2, f.weapon2);
+    statsf[STAT_QVR_WEAPON2] = handWeapon(fieldFloatOr(ent, f.weapon2, 0.f));
     statsi[STAT_QVR_WEAPONMODEL2] = modelIndexOfField(ent, f.weaponmodel2);
     stat(STAT_QVR_WEAPONFRAME2, f.weaponframe2);
     stat(STAT_QVR_WEAPONFLAGS, f.weaponflags);
@@ -804,6 +810,14 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
         const int v = ofs >= 0 ? fieldInt(e, ofs) : 0;
         return v ? PROG_TO_EDICT(v) : nullptr;
     };
+    edict_t* offWeapon = entityField(ent, f.mvr_offweapon);
+    if(offWeapon && offWeapon->free)
+    {
+        offWeapon = nullptr;
+    }
+    statsf[STAT_MVR_SLIDE_GRAB_OFF] = offWeapon ? fieldFloatOr(offWeapon, f.mvr_slide_grab, 0.f) : 0.f;
+    statsf[STAT_MVR_SLIDE_TRAVEL_OFF] = offWeapon ? fieldFloatOr(offWeapon, f.mvr_slide_travel, 0.f) : 0.f;
+
     const auto forcegrab = [&](int targetOfs, int lockedOfs, int pulledOfs, float hand) {
         if(edict_t* p = entityField(ent, pulledOfs); p && !p->free && fieldFloatOr(p, f.fg_state, 0.f) == 1.f &&
                                                       entityField(p, f.fg_player) == ent &&
@@ -827,6 +841,11 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     };
     statsi[STAT_QVR_CARRYMAIN] = carried(f.mainhand_held);
     statsi[STAT_QVR_CARRYOFF] = carried(f.offhand_held);
+    const int grenadeHand = fieldFloatOr(ent, f.gren_held_main, 0.f) != 0.f ? STAT_QVR_CARRYMAIN : STAT_QVR_CARRYOFF;
+    if(!statsi[grenadeHand])
+    {
+        statsi[grenadeHand] = carried(f.gren_held);
+    }
 
     for(int i = 0; i < numHolsters; i++)
     {

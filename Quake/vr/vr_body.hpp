@@ -45,10 +45,9 @@ enum Hotspot : int
 using HolsterPositions = za::Array<glm::vec3, HolsterCount>;
 [[nodiscard]] glm::vec3 holsterPosition(const hands::State& s, Holster holster);
 
-// Where a holster rests on the drawn body (vr_body_mode, vr_body_anchors: the hips and upper
-// holsters on its front): the way the body's surface faces there (`out`, away from the body), its
-// up along the surface, and how far the holster's position stands out of it (world units). `out`
-// is zero where the holster is not on the body (no body, the shoulders, the old placement).
+// The surface under a holster (vr_body_mode, vr_body_anchors): its outward normal, up along
+// the surface, and signed clearance from the surface to the reach point in world units.
+// A zero `out` uses the legacy placement.
 struct HolsterPlate
 {
     glm::vec3 out{0.f};

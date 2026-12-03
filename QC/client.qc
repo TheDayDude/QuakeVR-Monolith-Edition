@@ -63,6 +63,7 @@ void() SetChangeParms =
 	MVR_SaveHolsterParms();
     parm43 = self.knight_owned;
     parm44 = self.knight_reserve[0]; parm45 = self.knight_reserve[1]; parm46 = self.knight_reserve[2];
+    if (self.knight_part && self.knight_part.classname == "mvr_live_trench") parm44++;
     parm47 = self.knight_loaded[0]+16*self.knight_ready[0];
     parm48 = self.knight_loaded[1]+32*self.knight_ready[1]; parm49 = self.knight_loaded[2];
 	parm12 = self.melee_owned;
@@ -686,8 +687,8 @@ void() PutClientInServer =
 	MVR_ReturnGrenade();
 	self.gren_wait_release = 0;
 	self.mmml_loaded = self.mmml_wait_release = 0;
-	MVR_ReturnRebar();
-	self.rebar_live = self.rebar_rounds = self.rebar_pull = 0;
+	MVR_ReturnRebar(FALSE);
+	self.rebar_live = self.rebar_rounds = self.rebar_pull = self.rebar_grip_ready = 0;
 	MVR_ResetNails();
 	KnightClearHands();
 	MVR_EndPull(FALSE);
@@ -1958,18 +1959,24 @@ void() PlayerPostThink =
 		ImpulseCommands();
 
 	// do weapon stuff
+	float mainTrigger = self.button0, offTrigger = self.button3;
+	if (self.mvr_fg_rearm[0]) self.button0 = 0;
+	if (self.mvr_fg_rearm[1]) self.button3 = 0;
 	MVR_HolsterFrame();
 	MVR_NailFrame();
 	MVR_PistolFrame();
 	MVR_MeleeHands();
 	MVR_WrenchFrame();
-	MVR_FlakFrame();
-	MVR_RebarFrame();
-	MVR_MMMLFrame();
-	MVR_GrenadeFrame();
+	MVR_SharedGunFrames();
+	self.button0 = mainTrigger;
+	self.button3 = offTrigger;
 	MVR_ForceHand(FALSE);
 	MVR_ForceHand(TRUE);
+	if (self.mvr_fg_rearm[0]) self.button0 = 0;
+	if (self.mvr_fg_rearm[1]) self.button3 = 0;
 	W_WeaponFrame ();
+	self.button0 = mainTrigger;
+	self.button3 = offTrigger;
 	// do health stuff
 	PlayerHealthTick();
 	PlayerArmorTick();
@@ -2144,6 +2151,7 @@ void() ClientDisconnect =
 {
 	MVR_ClearHand();
 	MVR_DropFlakShell();
+	MVR_ReturnRebar(FALSE);
 	MVR_StopMMML();
 	MVR_ReturnGrenade();
 	MVR_ResetNails();

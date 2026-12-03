@@ -262,7 +262,7 @@ enum Holster : int
     RightHip,
     LeftUpper,
     RightUpper,
-    LeftShoulder, // on the back, reached over the shoulder (no holster model: holsterSlot not drawn)
+    LeftShoulder, // on the back, reached over the shoulder
     RightShoulder,
     HolsterCount
 };
@@ -1091,6 +1091,11 @@ twohand::HeldAs drawnAs[2]{{glm::vec3{0.f}, glm::vec3{0.f}, true}, {glm::vec3{0.
 // Clip sizes seen on the guns in the hands (the stats only give the held guns'), for the holstered ones' screens.
 ankerl::unordered_dense::map<const qmodel_t*, int> clipSizes;
 
+[[nodiscard]] bool isFlakShotgun(const qmodel_t* model)
+{
+    return model && !strcmp(model->name, "progs/v_mvrflak.mdl");
+}
+
 // The player's ammo for a gun not in a hand, or -1 when the client is not told it (the lava nails, multi-rockets
 // and plasma are not in the stats).
 [[nodiscard]] int idleAmmo(const qmodel_t* model)
@@ -1175,10 +1180,10 @@ void queueWeaponText(const glm::vec3& handRot, bool mirrored, int hand, const vi
     {
         angles.z = -angles.z;
     }
-    // Read from behind the weapon, along its aim: the weapon's offset turned by the hand (composed,
-    // not added: added angles only agree while the hand is level, and a gun pointing up tilted the
-    // screen the wrong way).
-    angles = composeAngles(handRot, angles);
+    const bool flak = isFlakShotgun(ve.ent.model);
+    // The Flak screen sits flush with the receiver and follows the drawn weapon through recoil and two-hand aiming.
+    const glm::vec3 screenPose = flak ? glm::vec3{-ve.ent.angles[0], ve.ent.angles[1], ve.ent.angles[2]} : handRot;
+    angles = composeAngles(screenPose, angles);
 
     const bool main = hand == HAND_MAIN;
     const int clip = cl.stats[main ? STAT_QVR_WEAPONCLIP : STAT_QVR_WEAPONCLIP2];
@@ -1191,7 +1196,11 @@ void queueWeaponText(const glm::vec3& handRot, bool mirrored, int hand, const vi
     }
 
     char buf[64];
-    if(reloading && clipSize != 0)
+    if(flak)
+    {
+        q_snprintf(buf, sizeof(buf), "%d/8\n%d", cl.stats[STAT_MVR_FLAK_LOADED], cl.stats[STAT_SHELLS]);
+    }
+    else if(reloading && clipSize != 0)
     {
         q_snprintf(buf, sizeof(buf), "%d/%d\n%d", clip, clipSize, ammo);
     }
@@ -1200,7 +1209,8 @@ void queueWeaponText(const glm::vec3& handRot, bool mirrored, int hand, const vi
         q_snprintf(buf, sizeof(buf), "%d", ammo);
     }
 
-    text3d::queue(buf, pos, angles, text3d::Align::Centre, 0.1f * weapons::value(slot, Key::WpnTextScale),
+    const float screenScale = weapons::value(slot, Key::WpnTextScale) * (flak ? weapons::offsetScale() : 1.f);
+    text3d::queue(buf, pos, angles, text3d::Align::Centre, 0.1f * screenScale,
         vr_weapon_screen.value != 0.f);
     if(vr_weapon_screen.value != 0.f)
     {
@@ -1538,6 +1548,7 @@ struct WorldHotspot
     glm::vec3 visualAngles{0.f};
     weapons::Hotspot def; // as set (its fingers set by hand, among the rest)
     bool ssgTurned{false}; // on the open super shotgun's barrels: turned down with them (the hand on it too)
+    bool followsAnimation{false};
 };
 WorldHotspot worldHotspots[2][weapons::maxHotspots];
 int chosenGrip[2]{-1, -1}; // per holding hand: the grip hotspot the other hand holds, or last took
@@ -1814,6 +1825,7 @@ void setupWeapon(hands::State& s, int hand, qmodel_t* model, int frame, bool flo
         drawnAngles += 4.f * k * glm::vec3{std::sin(t * 71.f + 0.7f), std::sin(t * 83.f + 2.9f), std::sin(t * 101.f + 4.2f)};
     }
     place(ve, model, drawnPos, drawnAngles, frame, mirrored);
+    const bool rebarCannon = model && !strcmp(model->name, "progs/v_mvrrebar.mdl");
     if(!floating)
     {
         recordDrawnWeapon(s, hand); // (for its body in Box3D)
@@ -1909,6 +1921,28 @@ void setupWeapon(hands::State& s, int hand, qmodel_t* model, int frame, bool flo
         if(weapons::isGripType(h.type))
         {
             w.pos = w.end = glm::vec3{hsFrame * glm::vec4{h.pos, 1.f}};
+            int slideAnchor = -1;
+            if(i == 0 && model->type == mod_alias)
+            {
+                if(!strcmp(model->name, "progs/v_mvrflak.mdl"))
+                    slideAnchor = 767; // sliding fore-end
+                else if(rebarCannon)
+                    slideAnchor = 0; // charging handle
+            }
+            if(slideAnchor >= 0)
+            {
+                // Follow the sliding part in the same space as the rendered model.
+                const glm::vec3 posed = anchor::posedVertex(ve.ent, slideAnchor, ve.zeroBlend);
+                const glm::vec3 rest = anchor::posedVertex(ve.ent, slideAnchor, 1.f);
+                const glm::vec3 travel = posed - rest;
+                float matrix[16];
+                render::anchorMatrix(ve, glm::vec3{0.f}, matrix);
+                w.pos += glm::vec3{matrix[0], matrix[1], matrix[2]} * travel.x
+                    + glm::vec3{matrix[4], matrix[5], matrix[6]} * travel.y
+                    + glm::vec3{matrix[8], matrix[9], matrix[10]} * travel.z;
+                w.end = w.pos;
+                w.followsAnimation = true;
+            }
             // The super shotgun open: its fore-end (where the other hand holds it) turned down with the barrels.
             if(ssgOpen > 0.f)
             {
@@ -2056,7 +2090,9 @@ void setupWeapon(hands::State& s, int hand, qmodel_t* model, int frame, bool flo
         hands::angleVectors(s.rot[hand], fwd, right, up);
         const glm::vec3 toGrip = spot.pos - held.pos;
         const float along = glm::dot(toGrip, fwd);
-        s.grip2HCup[hand] = spot.type == weapons::HotspotType::Cup ||
+        const bool chargingHandle = rebarCannon && chosen == 0;
+        // Pulling the charging handle must not steer the gun or change the stroke axis.
+        s.grip2HCup[hand] = chargingHandle || spot.type == weapons::HotspotType::Cup ||
                             along < 5.f || along < za::cos(glm::radians(35.f)) * glm::length(toGrip);
         s.grip2HPalm[hand] = spot.type == weapons::HotspotType::Cup;
     }
@@ -4496,7 +4532,11 @@ void setupHand(const hands::State& s, int hand)
     {
         pos = glm::mix(pos, s.grip2H[other], gripBlend);
         hide = false;
-        motion = partMotion(animationMotion(entities.weapon[other], s.grip2H[other]), gripBlend, s.grip2H[other]);
+        // An animated hotspot already includes its part's motion.
+        if(!heldSpot || !heldSpot->followsAnimation)
+        {
+            motion = partMotion(animationMotion(entities.weapon[other], s.grip2H[other]), gripBlend, s.grip2H[other]);
+        }
 
         if(twohand::helping(hand) && otherSlot >= 0)
         {
@@ -4624,7 +4664,8 @@ void setupHand(const hands::State& s, int hand)
             const int slot = props::slotForModel(model);
             using props::Key;
             held.overlap = props::value(slot, Key::Overlap);
-            held.inPalm = static_cast<int>(props::value(slot, Key::GripMode)) == 2; // (vr_grip.hpp's Palm)
+            held.inPalm = static_cast<int>(props::value(slot, Key::GripMode)) == 2 || // (vr_grip.hpp's Palm)
+                          !strcmp(model->name, "progs/mvr_canister.mdl");
             const float curl[handrig::FingerCount]{props::value(slot, Key::FingerCurlThumb), props::value(slot, Key::FingerCurlIndex),
                 props::value(slot, Key::FingerCurlMiddle), props::value(slot, Key::FingerCurlRing), props::value(slot, Key::FingerCurlPinky)};
             setManualFingers(held, props::value(slot, Key::FingerManual) >= 0.5f, curl, props::value(slot, Key::FingerThumbAcross));
@@ -4661,14 +4702,15 @@ void setupHand(const hands::State& s, int hand)
     }
     // A trigger-held pistol slide carries the hand rigidly along its rail.
     // Keep the grasp relative to the gun, including when the gun turns mid-pull.
-    if(hand == HAND_OFF)
     {
-        static bool attached = false;
-        static glm::vec3 localGrip{0.f};
-        static glm::mat3 localTurn{1.f};
-        const auto& gun = entities.weapon[HAND_MAIN];
-        const bool gripping = cl.stats[STAT_MVR_SLIDE_GRAB] && gun.ent.model &&
-            !strcmp(gun.ent.model->name, "progs/v_mvrpistol.mdl") && entities.pump[HAND_MAIN].visible;
+        static bool attached[2]{};
+        static glm::vec3 localGrip[2]{};
+        static glm::mat3 localTurn[2]{};
+        const int gunHand = hand == HAND_OFF ? HAND_MAIN : HAND_OFF;
+        const int grabStat = gunHand == HAND_OFF ? STAT_MVR_SLIDE_GRAB_OFF : STAT_MVR_SLIDE_GRAB;
+        const auto& gun = entities.weapon[gunHand];
+        const bool gripping = cl.stats[grabStat] && gun.ent.model &&
+            !strcmp(gun.ent.model->name, "progs/v_mvrpistol.mdl") && entities.pump[gunHand].visible;
         if(gripping)
         {
             const glm::vec3 origin = view::modelPoint(gun, glm::vec3{0.f});
@@ -4677,21 +4719,21 @@ void setupHand(const hands::State& s, int hand)
                 view::modelPoint(gun, {0.f, 1.f, 0.f}) - origin,
                 view::modelPoint(gun, {0.f, 0.f, 1.f}) - origin};
             const glm::mat3 turn{glm::normalize(basis[0]), glm::normalize(basis[1]), glm::normalize(basis[2])};
-            const float travel = cl.statsf[STAT_MVR_SLIDE_TRAVEL];
-            if(!attached)
+            const float travel = cl.statsf[gunHand == HAND_OFF ? STAT_MVR_SLIDE_TRAVEL_OFF : STAT_MVR_SLIDE_TRAVEL];
+            if(!attached[hand])
             {
                 const glm::vec3 at = view::modelPoint(gun, {0.3f - travel, -0.1f, 3.5f});
                 alignChannel(hand, mirrored, at, basis[0], pos, handRot, false, 0.f);
-                localGrip = glm::inverse(basis) * (pos - origin) + glm::vec3{travel, 0.f, 0.f};
-                localTurn = glm::transpose(turn) * anglesBasis(handRot);
+                localGrip[hand] = glm::inverse(basis) * (pos - origin) + glm::vec3{travel, 0.f, 0.f};
+                localTurn[hand] = glm::transpose(turn) * anglesBasis(handRot);
             }
-            pos = view::modelPoint(gun, localGrip - glm::vec3{travel, 0.f, 0.f});
-            handRot = basisAngles(turn * localTurn);
-            held = {&entities.pump[HAND_MAIN].ent, gun.mirrored, 0, true};
+            pos = view::modelPoint(gun, localGrip[hand] - glm::vec3{travel, 0.f, 0.f});
+            handRot = basisAngles(turn * localTurn[hand]);
+            held = {&entities.pump[gunHand].ent, gun.mirrored, 0, true};
             hide = false;
             motion = glm::mat4{1.f};
         }
-        attached = gripping;
+        attached[hand] = gripping;
     }
     drawHand(hand, pos, handRot, mirrored, hide, held, motion);
 }
@@ -5142,7 +5184,7 @@ struct HolsterPose
 };
 
 [[nodiscard]] HolsterPose holsterOnBody(const glm::vec3& pos, const body::HolsterPlate& plate, bool mirrored,
-    bool upper, qmodel_t* slotModel)
+    bool upper, qmodel_t* slotModel, bool shoulder = false)
 {
     const glm::vec3 up = plate.up;
     const glm::vec3 fwd = mirrored ? glm::cross(plate.out, up) : glm::cross(up, plate.out);
@@ -5154,10 +5196,18 @@ struct HolsterPose
     const weapons::ModelTransform t = weapons::modelTransform(slotModel);
     const glm::vec3 offset = t.active ? t.k * t.offset : glm::vec3{0.f};
     const float back = t.active ? t.k * (t.offset.y + t.scale.y * plateBack) : plateBack;
-    const glm::vec3 slotPos = pos + plate.out * CLAMP(-4.f, back - plate.clearance, 4.f);
+    const float rearwardLimit = shoulder ? 12.f : 4.f;
+    const glm::vec3 slotPos = pos + plate.out * CLAMP(-4.f, back - plate.clearance, rearwardLimit);
 
     // The model's origin (the loops round it) in the world: the weapon's grip goes there.
     const glm::vec3 loops = slotPos + fwd * offset.x + towardsBody * offset.y + up * offset.z;
+
+    if(shoulder)
+    {
+        const float tip = glm::radians(12.f);
+        const glm::vec3 muzzle = -up * za::cos(tip) + fwd * za::sin(tip);
+        return {slotPos, aliasAngles(fwd, up), loops, aliasAngles(muzzle, plate.out)};
+    }
 
     const float tip = glm::radians(upper ? 25.f : 10.f);
     const glm::vec3 muzzle = -up * za::cos(tip) - fwd * za::sin(tip);
@@ -5175,7 +5225,8 @@ struct HolsterPose
     const float tip = glm::radians(12.f);
     const glm::vec3 muzzle = -up * za::cos(tip) + (left ? -right : right) * za::sin(tip);
     const glm::vec3 at = pos - fwd * 3.f;
-    return {at, glm::vec3{0.f}, at, aliasAngles(muzzle, -fwd)};
+    const glm::vec3 alongBack = left ? -right : right;
+    return {at, aliasAngles(alongBack, up), at, aliasAngles(muzzle, -fwd)};
 }
 
 // Each pair's turn (the Hotspots menu, vr_*_holster_pitch/yaw/roll): degrees, {pitch, yaw, roll}; and crouched, the
@@ -5455,7 +5506,9 @@ void idleAttachments(const entity_t& e, bool mirrored, int slot, view::ViewEntit
         front.visible = false;
     }
 
-    if(on && queueText && vr_show_weapon_text.value && weapons::value(slot, Key::WpnTextMode) != 0.f)
+    // The Flak's live ammo state belongs to the player holding it.
+    if(on && queueText && vr_show_weapon_text.value && weapons::value(slot, Key::WpnTextMode) != 0.f &&
+        !isFlakShotgun(e.model))
     {
         const glm::vec3 pos = view::entityAnchorPosition(e, mirrored, 0.f,
             static_cast<int>(weapons::value(slot, Key::WpnTextAnchorVertex)),
@@ -5539,7 +5592,7 @@ void setupHolsters(const hands::State& s, bool queueTexts)
         glm::vec3 out = shoulder ? -bodyFwd : bodyFwd;
         glm::vec3 up = bodyUp;
         glm::vec3 outwards = mirrored ? -bodyRight : bodyRight;
-        if(body::HolsterPlate plate = plates[static_cast<za::SizeT>(bodyHolster[h])]; !shoulder && plate.out != glm::vec3{0.f})
+        if(body::HolsterPlate plate = plates[static_cast<za::SizeT>(bodyHolster[h])]; plate.out != glm::vec3{0.f})
         {
             glm::vec3 at = pos;
             if(vr_body_debug.value >= 2.f)
@@ -5551,7 +5604,7 @@ void setupHolsters(const hands::State& s, bool queueTexts)
                 plate.up = turn * plate.up;
                 outwards = turn * outwards;
             }
-            pose = holsterOnBody(at, plate, mirrored, h == LeftUpper || h == RightUpper, slotModel);
+            pose = holsterOnBody(at, plate, mirrored, h == LeftUpper || h == RightUpper, slotModel, shoulder);
             pivot = at;
             out = plate.out;
             up = plate.up;
@@ -5560,7 +5613,7 @@ void setupHolsters(const hands::State& s, bool queueTexts)
         turnHolster(pose, pivot, frame, holsterTurn(h, crouched));
         if(posedHere)
         {
-            floatingHolster(s, pose, frame, pivot, slotModel && !shoulder);
+            floatingHolster(s, pose, frame, pivot, slotModel != nullptr);
         }
 
         const int stat = static_cast<int>(bodyHolster[h]);
@@ -5598,7 +5651,7 @@ void setupHolsters(const hands::State& s, bool queueTexts)
         holsterSeen[h] = {model != nullptr, posedHere, kind, weapons::slotForModel(model), pivot, frame, pose.weaponPos,
             aliasBasis(pose.weaponAngles)};
 
-        if(slotModel && !shoulder)
+        if(slotModel)
         {
             place(entities.holsterSlot[h], slotModel, pose.slotPos,
                 pose.slotAngles, 0, mirrored);
@@ -6017,15 +6070,17 @@ void setupPumps()
         view::ViewEntity& body = entities.pumpBody[hand];
         view::ViewEntity& pump = entities.pump[hand];
         const bool pistol = gun.visible && gun.ent.model &&
-            !strcmp(gun.ent.model->name, "progs/v_mvrpistol.mdl") && hand == HAND_MAIN;
-        if(pistol && (cl.stats[STAT_MVR_SLIDE_GRAB] || cl.statsf[STAT_MVR_SLIDE_TRAVEL] > 0.f))
+            !strcmp(gun.ent.model->name, "progs/v_mvrpistol.mdl");
+        const int grabStat = hand == HAND_OFF ? STAT_MVR_SLIDE_GRAB_OFF : STAT_MVR_SLIDE_GRAB;
+        const float slideTravel = cl.statsf[hand == HAND_OFF ? STAT_MVR_SLIDE_TRAVEL_OFF : STAT_MVR_SLIDE_TRAVEL];
+        if(pistol && (cl.stats[grabStat] || slideTravel > 0.f))
         {
             qmodel_t* bodyModel = viewModel("progs/mvr_pistol_body.mdl");
             qmodel_t* slideModel = viewModel("progs/mvr_pistol_slide.mdl");
             if(bodyModel && slideModel)
             {
                 setGunPart(body, gun, bodyModel, 0.f);
-                setGunPart(pump, gun, slideModel, cl.statsf[STAT_MVR_SLIDE_TRAVEL]);
+                setGunPart(pump, gun, slideModel, slideTravel);
                 continue;
             }
         }

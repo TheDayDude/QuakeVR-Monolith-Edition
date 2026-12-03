@@ -230,7 +230,7 @@ vr_wofs_fgr_manual_24 0
 vr_wofs_hand_only_pitch_24 0
 vr_wofs_hand_only_roll_24 0
 vr_wofs_hand_only_yaw_24 0
-vr_wofs_hand_only_x_24 0.13
+vr_wofs_hand_only_x_24 0.95
 vr_wofs_hand_only_y_24 -1.62
 vr_wofs_hand_only_z_24 0.19
 vr_wofs_w_mass_24 0
@@ -244,13 +244,35 @@ vr_wofs_hs4_type_24 0
 vr_wofs_2h_mode_24 1
 vr_wofs_2h_dispmd_24 1
 vr_wofs_hs1_type_24 3
-vr_wofs_hs1_x_24 0
-vr_wofs_hs1_y_24 -1
-vr_wofs_hs1_z_24 -1
+// Seat the support palm beside the pistol grip and turn the fingers around it.
+vr_wofs_hs1_x_24 -2.45
+vr_wofs_hs1_y_24 -0.6
+vr_wofs_hs1_z_24 -2.1
+vr_wofs_hs1_pitch_24 28
+vr_wofs_hs1_yaw_24 -32
+vr_wofs_hs1_roll_24 -24
 vr_wofs_hs1_bias_24 2
+vr_wofs_hs1_style_24 1
 
 // Flak shotgun
 vr_wofs_id_25 progs/v_mvrflak.mdl
+vr_wofs_muzzle_av_25 523
+vr_wofs_muzzle_x_25 0
+vr_wofs_muzzle_y_25 -0.20
+vr_wofs_muzzle_z_25 0.50
+// Mount the ammo screen in the recessed underside of the receiver.
+vr_wofs_wpntxtmode_25 1
+vr_wofs_wpntxt_av_25 6
+vr_wofs_wpntxt_x_25 1.42
+vr_wofs_wpntxt_y_25 0.39
+vr_wofs_wpntxt_z_25 0.06
+vr_wofs_wpntxt_pitch_25 -85.5
+vr_wofs_wpntxt_yaw_25 180
+vr_wofs_wpntxt_roll_25 0
+vr_wofs_wpntxt_scale_25 0.21
+vr_wofs_fx_recoil_25 1
+vr_wofs_fx_recoil_str_25 2.5
+vr_wofs_fx_recoil_time_25 0.24
 vr_wofs_inherit_25 0
 vr_wofs_pitch_25 0
 vr_wofs_roll_25 0
@@ -258,13 +280,14 @@ vr_wofs_yaw_25 0
 vr_wofs_hide_hand_25 0
 vr_wofs_2h_blade_25 0
 vr_wofs_fgr_manual_25 0
-vr_wofs_hand_only_pitch_25 0
-vr_wofs_hand_only_roll_25 0
-vr_wofs_hand_only_yaw_25 0
-vr_wofs_hand_only_x_25 0.80
-vr_wofs_hs1_vy_25 -0.19
-vr_wofs_hand_only_y_25 -0.18
-vr_wofs_hand_only_z_25 0.79
+vr_wofs_fgr_bias_index_25 -1
+vr_wofs_hand_only_pitch_25 -12
+vr_wofs_hand_only_roll_25 -12
+vr_wofs_hand_only_yaw_25 3
+vr_wofs_hand_only_x_25 0.30
+vr_wofs_hs1_vy_25 0
+vr_wofs_hand_only_y_25 -0.16
+vr_wofs_hand_only_z_25 0.25
 vr_wofs_w_mass_25 0
 vr_wofs_scale_25 0.893
 vr_wofs_x_25 0.0
@@ -276,14 +299,14 @@ vr_wofs_hs4_type_25 0
 vr_wofs_2h_mode_25 1
 vr_wofs_2h_dispmd_25 1
 vr_wofs_hs1_type_25 1
-vr_wofs_hs1_yaw_25 0
-vr_wofs_hs1_roll_25 0
-vr_wofs_hs1_pitch_25 -75
-vr_wofs_hs1_x_25 8.93
+vr_wofs_hs1_yaw_25 -37
+vr_wofs_hs1_roll_25 -90
+vr_wofs_hs1_pitch_25 -8.5
+vr_wofs_hs1_x_25 13.89
 vr_wofs_hs1_y_25 0.0
-vr_wofs_hs1_z_25 1.429
-vr_wofs_hs1_vx_25 -2.63
-vr_wofs_hs1_vz_25 1.21
+vr_wofs_hs1_z_25 0.02
+vr_wofs_hs1_vx_25 0
+vr_wofs_hs1_vz_25 0
 
 // Twin nailguns
 vr_wofs_id_26 progs/v_mvrnail.mdl
@@ -334,7 +357,6 @@ vr_wofs_hand_only_pitch_27 0
 vr_wofs_hand_only_roll_27 0
 vr_wofs_hand_only_yaw_27 0
 vr_wofs_hand_only_x_27 -0.36
-vr_wofs_hs1_vy_27 -1.46
 vr_wofs_hand_only_y_27 -1.46
 vr_wofs_hand_only_z_27 0.16
 vr_wofs_w_mass_27 0
@@ -348,14 +370,17 @@ vr_wofs_hs4_type_27 0
 vr_wofs_2h_mode_27 1
 vr_wofs_2h_dispmd_27 1
 vr_wofs_hs1_type_27 1
-vr_wofs_hs1_yaw_27 0
-vr_wofs_hs1_roll_27 0
-vr_wofs_hs1_pitch_27 -75
-vr_wofs_hs1_x_27 3.2
-vr_wofs_hs1_y_27 0
-vr_wofs_hs1_z_27 -0.4
-vr_wofs_hs1_vx_27 -2.8
-vr_wofs_hs1_vz_27 1.04
+vr_wofs_hs1_yaw_27 -34
+vr_wofs_hs1_roll_27 10
+vr_wofs_hs1_pitch_27 -26
+// Match the charging-handle interaction point in mvr_rebar.qc.
+vr_wofs_hs1_x_27 9.331
+vr_wofs_hs1_y_27 3.929
+vr_wofs_hs1_z_27 -0.982
+// Keep the fingers on the side handle as the wrist angles into the forearm.
+vr_wofs_hs1_vx_27 -0.27
+vr_wofs_hs1_vy_27 -1.43
+vr_wofs_hs1_vz_27 1.10
 
 // Spiker
 vr_wofs_id_28 progs/v_spiker.mdl

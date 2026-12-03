@@ -5,8 +5,17 @@ void(float hand, float delay, float duration, float frequency, float amplitude) 
 .float holsterweapon0, holsterweapon1, holsterweapon2, holsterweapon3, holsterweapon4, holsterweapon5;
 .string holsterweaponmodel0, holsterweaponmodel1, holsterweaponmodel2, holsterweaponmodel3, holsterweaponmodel4, holsterweaponmodel5;
 .float mvr_hover_main, mvr_hover_off, mvr_holster_used, mvr_drawing;
+.float mvr_holster_buzz_main, mvr_holster_buzz_off;
 .entity mvr_offweapon;
 .float mvr_gripped_main, mvr_gripped_off;
+.float mvr_pistol_load_saved;
+
+float(entity player) MVR_WalkoverWithWeapon =
+{
+    return (player.vrbits0 & MVR_TRACKED) && !player.mvr_grabbing_weapon &&
+           ((player.weapon && player.weapon != IT_NO_WEAPON) ||
+            (player.weapon2 && player.weapon2 != IT_NO_WEAPON));
+}
 
 float(float hotspot) MVR_HolsterIndex =
 {
@@ -33,28 +42,41 @@ float(float id) MVR_WeaponStored =
     if (self.mvr_drawing || id == IT_NO_WEAPON) return FALSE;
     if (id == IT_NAILGUN && self.nail_main) return FALSE;
     if (id == IT_NAILGUN && self.nail_off) return TRUE;
-    if (self.mvr_offweapon && self.mvr_offweapon.weapon == id) return TRUE;
+    // A pistol with its own load can coexist with the selectable pistol in inventory.
+    if (self.mvr_offweapon && self.mvr_offweapon.weapon == id &&
+        (!self.mvr_offweapon.mvr_pistol_load_saved || !(self.items & IT_SHOTGUN))) return TRUE;
     for (float i = 0; i < 6; i += 1)
-        if (self.mvr_holsters[i] && self.mvr_holsters[i].weapon == id) return TRUE;
+        if (self.mvr_holsters[i] && self.mvr_holsters[i].weapon == id &&
+            (!self.mvr_holsters[i].mvr_pistol_load_saved || !(self.items & IT_SHOTGUN))) return TRUE;
     return FALSE;
 }
 
-void(float hand) MVR_HolsterBuzz =
+void(float off, float hover, float oldhover) MVR_HolsterBuzz =
 {
+    if (!hover) return;
+    float hand = off ? 0 : 1;
     float mode = cvar("vr_holster_haptics");
-    if (mode == 1) haptic(hand, 0, 0.1, 75, 0.02);
-    if (mode == 2) {
-        float t = max(0.05, cvar("vr_holster_haptic_time"));
-        haptic(hand, 0, t*0.45, 80, 0.65);
-        haptic(hand, t*0.4, t*0.35, 80, 0.4);
-        haptic(hand, t*0.7, t*0.3, 80, 0.2);
+    if (mode == 1) {
+        float nextBuzz = off ? self.mvr_holster_buzz_off : self.mvr_holster_buzz_main;
+        if (hover == oldhover && time < nextBuzz) return;
+        haptic(hand, 0, 0.1, 0, 0.25);
+        if (off) self.mvr_holster_buzz_off = time + 0.08;
+        else self.mvr_holster_buzz_main = time + 0.08;
+    } else if (mode == 2 && hover != oldhover) {
+        float duration = min(0.6, max(0.05, cvar("vr_holster_haptic_time")));
+        haptic(hand, 0, duration, 0, 0.65);
     }
 }
 
 void(float off, entity gun) MVR_HolsterEquip =
 {
     // Upgrade weapon entities from saves made before tracked grip models.
-    if (gun.weapon == IT_SHOTGUN) gun.weaponmodel = "progs/v_mvrpistol.mdl";
+    if (gun.weapon == IT_SHOTGUN) {
+        MVR_ClearPistolSlide(gun);
+        gun.mvr_pistol_anim_end = 0;
+        gun.weaponmodel = MVR_HolsterModel(IT_SHOTGUN, FALSE);
+        if (!off && gun.mvr_pistol_load_saved) MVR_MoveGunLoad(IT_SHOTGUN, gun, self);
+    }
     if (MVR_MeleeKind(gun.weapon)) gun.weaponmodel = MVR_MeleeModel(MVR_MeleeKind(gun.weapon));
     if (off) {
         gun.wrench_sample = gun.wrench_swinging = 0;
@@ -78,13 +100,26 @@ void(float off, entity gun) MVR_HolsterEquip =
     }
 }
 
+void(float id) MVR_EquipOffPickup =
+{
+    entity gun = spawn();
+    gun.owner = self;
+    gun.classname = "mvr_carried_weapon";
+    gun.weapon = id;
+    gun.weaponmodel = MVR_HolsterModel(id, FALSE);
+    MVR_HolsterEquip(TRUE, gun);
+}
+
 void(float id, entity src, entity dst) MVR_MoveGunLoad =
 {
     if (id == IT_SHOTGUN) {
+        MVR_ClearPistolSlide(src);
         dst.pistol_ammo_count = src.pistol_ammo_count;
         src.pistol_ammo_count = 0;
         dst.mvr_pistol_phase = src.mvr_pistol_phase;
         src.mvr_pistol_phase = 0;
+        dst.mvr_seated_rounds = src.mvr_seated_rounds;
+        src.mvr_seated_rounds = 0;
     }
     if (id == IT_SUPER_SHOTGUN) {
         dst.flak_tube = src.flak_tube;
@@ -129,9 +164,92 @@ void(entity player, float id, float add) MVR_SetGunOwned =
     else player.items &~= id;
 }
 
+void(entity gun, vector pos) MVR_PutWeaponDown =
+{
+    gun.classname = "mvr_loose_weapon";
+    gun.owner = world;
+    gun.flags &~= FL_ONGROUND;
+    gun.groundentity = world;
+    gun.vr_rigid = TRUE;
+    gun.movetype = MOVETYPE_TOSS;
+    gun.solid = SOLID_TRIGGER;
+    setmodel(gun, gun.weaponmodel);
+    setsize(gun, '-3 -3 -3', '3 3 3');
+    setorigin(gun, pos);
+}
+
+float(float off, entity gun) MVR_CanDrawWeapon =
+{
+    if (gun.weapon == IT_SHOTGUN && gun.mvr_pistol_load_saved)
+        return off || !(self.items & IT_SHOTGUN);
+    return TRUE;
+}
+
+vector(entity item) modelcentre = #0;
+
+float(entity item) MVR_IsLooseWeapon =
+{
+    return item.classname == "mvr_loose_weapon" || item.classname == "mvr_loose_nailgun" ||
+           item.classname == "mvr_melee_pickup";
+}
+
+float(vector palm, vector point, float loose) MVR_TraceGrabPoint =
+{
+    traceline(palm, point, TRUE, self);
+    if (!trace_startsolid && trace_fraction == 1) return TRUE;
+    // A resting gun can overlap the floor slightly. Try its exposed upper side.
+    if (!loose || trace_startsolid || trace_plane_normal_z < 0.6 ||
+        vlen(point - trace_endpos) > 8) return FALSE;
+    traceline(palm, point + '0 0 8', TRUE, self);
+    return !trace_startsolid && trace_fraction == 1;
+}
+
+float(float off, entity gun) MVR_CanPickUpLooseWeapon =
+{
+    float held = off ? self.weapon2 : self.weapon;
+    if (gun.solid != SOLID_TRIGGER || (held && held != IT_NO_WEAPON)) return FALSE;
+    if (gun.classname == "mvr_melee_pickup") return !(self.melee_owned & gun.melee_kind);
+    if (gun.weapon == IT_NAILGUN) return off ? !self.nail_off : !self.nail_main;
+    if (gun.weapon == IT_SHOTGUN) return off || !(self.items & IT_SHOTGUN);
+    return !MVR_WeaponStored(gun.weapon) && !(off && self.weapon == gun.weapon);
+}
+
+void(float off, entity gun) MVR_PickUpLooseWeapon =
+{
+    if (gun.classname == "mvr_melee_pickup") {
+        gun.weapon = gun.melee_kind == MVR_MACE ? WID_MACE : WID_GREATSWORD;
+        gun.weaponmodel = MVR_MeleeModel(gun.melee_kind);
+        gun.touch = SUB_Null;
+        sound(self, CHAN_ITEM, "weapons/pkup.wav", 1, ATTN_NORM);
+    }
+    gun.classname = gun.weapon == IT_NAILGUN ? "mvr_held_nailgun" : "mvr_carried_weapon";
+    gun.owner = self;
+    gun.movetype = MOVETYPE_NONE;
+    gun.vr_rigid = FALSE;
+    gun.flags &~= FL_ONGROUND;
+    gun.velocity = gun.avelocity = '0 0 0';
+    gun.solid = SOLID_NOT;
+    gun.modelindex = 0;
+    gun.model = string_null;
+    if (gun.weapon == IT_NAILGUN) gun.weaponmodel = MVR_NailModel(gun);
+    if (gun.weapon == IT_SHOTGUN) gun.mvr_pistol_load_saved = TRUE;
+    else if (gun.weapon != IT_NAILGUN) {
+        MVR_SetGunOwned(self, gun.weapon, TRUE);
+        MVR_MoveGunLoad(gun.weapon, gun, self);
+        if (gun.ammo_shells || gun.ammo_nails || gun.ammo_rockets || gun.ammo_cells) {
+            self.ammo_shells += gun.ammo_shells;
+            self.ammo_nails += gun.ammo_nails;
+            self.ammo_rockets += gun.ammo_rockets;
+            self.ammo_cells += gun.ammo_cells;
+            gun.ammo_shells = gun.ammo_nails = gun.ammo_rockets = gun.ammo_cells = 0;
+            bound_ammo(self);
+        }
+    }
+    MVR_HolsterEquip(off, gun);
+}
+
 void(float off) MVR_HolsterHand =
 {
-    float hand = off ? 0 : 1;
     float grip = off ? 2 : 8;
     float down = !!(self.vrbits0 & grip);
     float prev = !!(self.vrbits0 & (grip*2));
@@ -146,14 +264,16 @@ void(float off) MVR_HolsterHand =
     float oldhover = off ? self.mvr_hover_off : self.mvr_hover_main;
     float hover = 0;
     // A reload component or engine-held prop owns its grip until released.
-    if (self.nail_mag || (self.knight_part && off == (self.knight_active > 0)) ||
-        (off && (self.mvr_mag || self.flak_held || self.rebar_bundle || self.mmml_held || self.gren_held))) busy = TRUE;
-    if (slot >= 0 && !busy && self.animcontroller.owner == self && !(self.customflags & CFL_WEAPONLOCK)) {
+    if ((self.mvr_mag && off != self.mvr_mag_off) || self.nail_mag || (self.knight_part && off == (self.knight_active > 0)) ||
+        self.mvr_pistol_round[off] || MVR_SupportHoldingPart(off)) busy = TRUE;
+    if (slot >= 0 && !busy && self.health > 0 && self.animcontroller.owner == self && !(self.customflags & CFL_WEAPONLOCK)) {
         entity stored = self.mvr_holsters[slot];
-        if ((holding && !stored) || (!holding && stored)) hover = slot+1;
+        float canStow = holding && !stored;
+        float canDraw = !holding && stored && MVR_CanDrawWeapon(off, stored);
+        if (canStow || canDraw) hover = slot+1;
         if (holding && hover) self.mvr_holster_used |= off ? 1 : 2;
-        if (hover && (cvar("vr_holster_haptics") == 1 || hover != oldhover)) MVR_HolsterBuzz(hand);
-        if (holding && !stored && !down && prev) {
+        MVR_HolsterBuzz(off, hover, oldhover);
+        if (canStow && !down && prev) {
             entity gun = off ? self.nail_off : self.nail_main;
             if (id != IT_NAILGUN) gun = off ? self.mvr_offweapon : spawn();
             if (!gun) return;
@@ -166,6 +286,11 @@ void(float off) MVR_HolsterHand =
             gun.movetype = MOVETYPE_NONE;
             gun.model = string_null;
             gun.modelindex = 0;
+            if (id == IT_SHOTGUN && !gun.mvr_pistol_load_saved) {
+                MVR_MoveGunLoad(id, self, gun);
+                gun.mvr_pistol_load_saved = TRUE;
+                MVR_SetGunOwned(self, id, FALSE);
+            }
             self.mvr_holsters[slot] = gun;
             if (off) {
                 if (self.mvr_offweapon && self.mvr_offweapon != gun) remove(self.mvr_offweapon);
@@ -173,19 +298,24 @@ void(float off) MVR_HolsterHand =
                 self.weapon2 = self.weaponframe2 = 0;
                 self.weaponmodel2 = string_null;
             } else {
-                if (id == IT_NAILGUN) self.nail_main = world;
+                if (id == IT_NAILGUN) {
+                    self.nail_main = world;
+                    self.items &~= IT_NAILGUN;
+                }
                 W_ChangeWeapon(IT_NO_WEAPON, TRUE);
             }
             self.mvr_holster_used |= off ? 1 : 2;
             MVR_SyncHolster(slot);
-        } else if (!holding && stored && down && !prev) {
+        } else if (canDraw && down && !prev) {
             self.mvr_holsters[slot] = world;
             MVR_HolsterEquip(off, stored);
             MVR_SyncHolster(slot);
             self.mvr_holster_used |= off ? 1 : 2;
         }
     }
-    if (slot < 0 && !busy && self.health > 0 && self.animcontroller.owner == self &&
+    float canReachFloor = slot < 0;
+    if (slot >= 0 && !holding) canReachFloor = !self.mvr_holsters[slot];
+    if (canReachFloor && !busy && self.health > 0 && self.animcontroller.owner == self &&
         !(self.customflags & CFL_WEAPONLOCK)) {
         vector pos = off ? self.offhandpos : self.handpos;
         if (holding && id == previousGrip && id != IT_NAILGUN && !down && prev) {
@@ -194,51 +324,44 @@ void(float off) MVR_HolsterHand =
             loose.weapon = id;
             loose.weaponmodel = off ? self.weaponmodel2 : self.weaponmodel;
             loose.frame = off ? self.weaponframe2 : self.weaponframe;
-            MVR_MoveGunLoad(id, self, loose);
+            if (id != IT_SHOTGUN || !loose.mvr_pistol_load_saved) {
+                MVR_MoveGunLoad(id, self, loose);
+                MVR_SetGunOwned(self, id, FALSE);
+            }
+            if (id == IT_SHOTGUN) loose.mvr_pistol_load_saved = TRUE;
             if (off) {
                 self.mvr_offweapon = world;
                 self.weapon2 = self.weaponframe2 = 0;
                 self.weaponmodel2 = string_null;
             } else W_ChangeWeapon(IT_NO_WEAPON, TRUE);
-            MVR_SetGunOwned(self, id, FALSE);
-            loose.classname = "mvr_loose_weapon";
-            loose.owner = world;
-            loose.flags &~= FL_ONGROUND;
-            loose.groundentity = world;
-            loose.vr_rigid = TRUE;
             loose.angles = off ? self.offhandrot : self.handrot;
             loose.avelocity = off ? self.offhandavel : self.handavel;
-            loose.movetype = MOVETYPE_TOSS;
-            loose.solid = SOLID_TRIGGER;
-            setmodel(loose, loose.weaponmodel);
-            setsize(loose, '-3 -3 -3', '3 3 3');
-            setorigin(loose, pos);
+            MVR_PutWeaponDown(loose, pos);
             loose.velocity = off ? self.offhandvel : self.handvel;
             self.mvr_holster_used |= off ? 1 : 2;
-        } else if (!holding && down && !prev && hotspot != 7) {
+        } else if (!holding && down && !(self.mvr_holster_used & (off ? 1 : 2)) &&
+                   !(hotspot == 7 && !off && (self.mvr_offweapon || self.nail_off)) &&
+                   !(off ? self.offhand_fgpulled : self.mainhand_fgpulled)) {
             entity candidate = world, best = world;
-            float reach = 12;
-            while ((candidate = find(candidate, classname, "mvr_loose_weapon"))) {
-                float dist = vlen(candidate.origin - pos);
-                if (dist >= reach || MVR_WeaponStored(candidate.weapon) || (off && self.weapon == candidate.weapon)) continue;
-                traceline(pos, candidate.origin, TRUE, self);
-                if (trace_fraction < 1) continue;
+            float reach = 20;
+            for (candidate = findradius(pos, 56); candidate; candidate = candidate.chain) {
+                if (!MVR_IsLooseWeapon(candidate) || !MVR_CanPickUpLooseWeapon(off, candidate)) continue;
+                vector center = modelcentre(candidate);
+                // Either the handle or the body can be the part the hand reaches first.
+                vector point = candidate.origin;
+                if (vlen(point - pos) >= min(reach, vlen(center - pos)) ||
+                    !MVR_TraceGrabPoint(pos, point, TRUE)) {
+                    if (vlen(center - pos) >= reach || !MVR_TraceGrabPoint(pos, center, TRUE)) continue;
+                }
+                float dist = vlen(trace_endpos - pos);
+                if (dist >= reach) continue;
                 reach = dist;
                 best = candidate;
             }
             if (best) {
-                best.classname = "mvr_carried_weapon";
-                best.owner = self;
-                best.movetype = MOVETYPE_NONE;
-                best.vr_rigid = FALSE;
-                best.flags &~= FL_ONGROUND;
-                best.velocity = best.avelocity = '0 0 0';
-                best.solid = SOLID_NOT;
-                best.modelindex = 0;
-                best.model = string_null;
-                MVR_SetGunOwned(self, best.weapon, TRUE);
-                MVR_MoveGunLoad(best.weapon, best, self);
-                MVR_HolsterEquip(off, best);
+                MVR_PickUpLooseWeapon(off, best);
+                if (off) self.mvr_gripped_off = self.weapon2;
+                else self.mvr_gripped_main = self.weapon;
                 self.mvr_holster_used |= off ? 1 : 2;
             }
         }
@@ -246,6 +369,7 @@ void(float off) MVR_HolsterHand =
     // An off-hand carried weapon can be passed to the empty firing hand.
     if (!off && !holding && !busy && self.animcontroller.owner == self && !(self.customflags & CFL_WEAPONLOCK) && hotspot == 7 && down && !prev && (self.mvr_offweapon || self.nail_off)) {
         entity passed = self.mvr_offweapon ? self.mvr_offweapon : self.nail_off;
+        if (!MVR_CanDrawWeapon(FALSE, passed)) return;
         self.nail_off = world;
         self.mvr_offweapon = world;
         self.weapon2 = self.weaponframe2 = 0;
@@ -260,7 +384,10 @@ void(float off) MVR_HolsterHand =
 void() MVR_HolsterFrame =
 {
     self.mvr_holster_used = 0;
-    if (!(self.vrbits0 & MVR_TRACKED)) return;
+    if (!(self.vrbits0 & MVR_TRACKED)) {
+        self.mvr_hover_main = self.mvr_hover_off = 0;
+        return;
+    }
     MVR_HolsterHand(FALSE);
     MVR_HolsterHand(TRUE);
 }
@@ -301,9 +428,11 @@ float(entity gun) MVR_HolsterCode =
     return getWeapon(gun.weapon);
 }
 
-float(entity gun) MVR_HolsterNailState =
+float(entity gun) MVR_HolsterLoadState =
 {
     if (!gun) return 0;
+    if (gun.weapon == IT_SHOTGUN && gun.mvr_pistol_load_saved)
+        return 1024 + gun.pistol_ammo_count + 16*gun.mvr_pistol_phase + 64*gun.mvr_seated_rounds;
     if (gun.weapon != IT_NAILGUN && gun != self.nail_main && gun != self.nail_off) return 0;
     return gun.nail_rounds + 32*gun.nail_loaded + 64*gun.nail_ready + 128*gun.spiker_safe;
 }
@@ -335,12 +464,17 @@ entity(float code, float state, float pose) MVR_RestoreHolstered =
     gun.nail_loaded = !!(state & 32);
     gun.nail_ready = !!(state & 64);
     gun.spiker_safe = !!(state & 128);
-    if (!MVR_MeleeKind(gun.weapon) && !KnightWeapon(gun.weapon)) self.items |= gun.weapon;
+    if (gun.weapon == IT_SHOTGUN && (state & 1024)) {
+        gun.mvr_pistol_load_saved = TRUE;
+        gun.pistol_ammo_count = state & 15;
+        gun.mvr_pistol_phase = floor(state/16) & 3;
+        gun.mvr_seated_rounds = floor(state/64) & 15;
+    } else if (gun.weapon != IT_NAILGUN && !MVR_MeleeKind(gun.weapon) && !KnightWeapon(gun.weapon)) self.items |= gun.weapon;
     return gun;
 }
 
 // The engine carries extended parameters up to parm56 between maps.
-float parm50, parm51, parm52, parm53;
+float parm50, parm51, parm52, parm53, parm54;
 
 void() MVR_SaveHolsterParms =
 {
@@ -348,37 +482,43 @@ void() MVR_SaveHolsterParms =
     parm51 = self.rebar_rounds + 8*self.rebar_live;
     parm52 = self.gren_loaded;
     parm53 = self.mmml_loaded;
+    parm54 = self.mvr_pistol_reserve;
+    if (self.mvr_pistol_round[0]) parm54++;
+    if (self.mvr_pistol_round[1]) parm54++;
+    if (self.mvr_slide_back) MVR_FeedPistol(self);
+    if (self.mvr_offweapon && self.mvr_offweapon.mvr_slide_back)
+        MVR_FeedPistol(self.mvr_offweapon);
     parm17 = MVR_HolsterCode(self.mvr_holsters[0]);
-    parm24 = MVR_HolsterNailState(self.mvr_holsters[0]);
+    parm24 = MVR_HolsterLoadState(self.mvr_holsters[0]);
     parm33 = self.mvr_holsters[0] ? self.mvr_holsters[0].frame : 0;
     parm18 = MVR_HolsterCode(self.mvr_holsters[1]);
-    parm25 = MVR_HolsterNailState(self.mvr_holsters[1]);
+    parm25 = MVR_HolsterLoadState(self.mvr_holsters[1]);
     parm34 = self.mvr_holsters[1] ? self.mvr_holsters[1].frame : 0;
     parm19 = MVR_HolsterCode(self.mvr_holsters[2]);
-    parm26 = MVR_HolsterNailState(self.mvr_holsters[2]);
+    parm26 = MVR_HolsterLoadState(self.mvr_holsters[2]);
     parm35 = self.mvr_holsters[2] ? self.mvr_holsters[2].frame : 0;
     parm20 = MVR_HolsterCode(self.mvr_holsters[3]);
-    parm27 = MVR_HolsterNailState(self.mvr_holsters[3]);
+    parm27 = MVR_HolsterLoadState(self.mvr_holsters[3]);
     parm36 = self.mvr_holsters[3] ? self.mvr_holsters[3].frame : 0;
     parm21 = MVR_HolsterCode(self.mvr_holsters[4]);
-    parm28 = MVR_HolsterNailState(self.mvr_holsters[4]);
+    parm28 = MVR_HolsterLoadState(self.mvr_holsters[4]);
     parm37 = self.mvr_holsters[4] ? self.mvr_holsters[4].frame : 0;
     parm22 = MVR_HolsterCode(self.mvr_holsters[5]);
-    parm29 = MVR_HolsterNailState(self.mvr_holsters[5]);
+    parm29 = MVR_HolsterLoadState(self.mvr_holsters[5]);
     parm38 = self.mvr_holsters[5] ? self.mvr_holsters[5].frame : 0;
     entity off = self.nail_off ? self.nail_off : self.mvr_offweapon;
     parm23 = MVR_HolsterCode(off);
-    parm30 = MVR_HolsterNailState(off);
+    parm30 = MVR_HolsterLoadState(off);
     parm39 = off ? off.frame : 0;
-    parm31 = MVR_HolsterNailState(self.nail_main);
+    parm31 = MVR_HolsterLoadState(self.nail_main);
     parm40 = self.nail_main ? MVR_HolsterCode(self.nail_main) : 0;
-    parm41 = self.pistol_ammo_count + 16*self.mvr_pistol_phase;
+    parm41 = self.pistol_ammo_count + 16*self.mvr_pistol_phase + 64*self.mvr_seated_rounds;
     parm42 = 1; // distinguishes old saves with no pistol state
 }
 
 void() MVR_NewHolsterParms =
 {
-    parm50 = parm51 = parm52 = parm53 = 0;
+    parm50 = parm51 = parm52 = parm53 = parm54 = 0;
     parm17 = 0;
     parm18 = 0;
     parm19 = 0;
@@ -416,6 +556,7 @@ void() MVR_RestoreHolsterParms =
     self.rebar_live = floor(parm51/8);
     self.gren_loaded = parm52;
     self.mmml_loaded = parm53;
+    self.mvr_pistol_reserve = parm54;
     self.mvr_holsters[0] = MVR_RestoreHolstered(parm17,parm24,parm33);
     MVR_SyncHolster(0);
     self.mvr_holsters[1] = MVR_RestoreHolstered(parm18,parm25,parm34);
@@ -431,10 +572,14 @@ void() MVR_RestoreHolsterParms =
     entity off = MVR_RestoreHolstered(parm23,parm30,parm39);
     if (off) MVR_HolsterEquip(TRUE,off);
     self.nail_main = MVR_RestoreHolstered(parm40,parm31,0);
-    if (self.nail_main) self.nail_main.classname = "mvr_held_nailgun";
+    if (self.nail_main) {
+        self.nail_main.classname = "mvr_held_nailgun";
+        self.items |= IT_NAILGUN;
+    } else if (MVR_WeaponStored(IT_NAILGUN)) self.items &~= IT_NAILGUN;
     if (parm42) {
         self.pistol_ammo_count = parm41 & 15;
-        self.mvr_pistol_phase = floor(parm41/16);
+        self.mvr_pistol_phase = floor(parm41/16) & 3;
+        self.mvr_seated_rounds = floor(parm41/64);
     }
 }
 
@@ -444,13 +589,13 @@ void(float off) MVR_GrabMelee =
     if (!(self.vrbits0 & grip) || (self.vrbits0 & (2*grip))) return;
     if (self.mvr_holster_used & (off ? 1 : 2)) return;
     if (self.vrbits0 & (off ? 131072 : 262144)) return;
-    if (off && (self.weapon2 || self.nail_off || self.mvr_offweapon || self.mvr_mag ||
-        self.flak_held || self.rebar_bundle || self.gren_held || self.mmml_held)) return;
-    if (self.nail_mag || (!off && self.weapon != IT_NO_WEAPON)) return;
+    if (off ? self.weapon2 : self.weapon != IT_NO_WEAPON) return;
+    if (self.nail_mag || (self.mvr_mag && off != self.mvr_mag_off) || self.mvr_pistol_round[off] || MVR_SupportHoldingPart(off)) return;
     vector pos = off ? self.offhandpos : self.handpos;
     entity drop = world, best = world;
     float reach = 12;
     while ((drop = find(drop, classname, "mvr_melee_pickup"))) {
+        if (drop.solid != SOLID_TRIGGER) continue;
         float dist = vlen(drop.origin - pos);
         if (dist >= reach || (self.melee_owned & drop.melee_kind)) continue;
         traceline(pos, drop.origin, TRUE, self);
