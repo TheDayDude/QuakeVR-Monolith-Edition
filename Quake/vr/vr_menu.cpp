@@ -5247,7 +5247,7 @@ za::Vector<Item> pageDebugProfiling()
             .help("vr_crash_test stack: endless recursion on the main thread: the report, from what is left of its stack. "
                   "The game quits!"),
         command("Crash: Fatal Error", "vr_crash_test error")
-            .help("vr_crash_test error: a Sys_Error (the \"Quake VR: Unleashed - Error\" dialog, which names the report). "
+            .help("vr_crash_test error: a Sys_Error (the \"Quake: Monolith VR - Error\" dialog, which names the report). "
                   "threaderror: one on a worker thread. The game quits!"),
         command("Crash: Failed Assert", "vr_crash_test assert")
             .help("vr_crash_test assert: a failed assert's report (Zancle's handler; zassert: one in Zancle's library, "
@@ -5407,7 +5407,7 @@ za::Vector<Item> pageDebugReports()
         command("Relighting: Batch's Maps", "vr_relight_batch -list").help("vr_relight_batch -list: the maps Graphics > Relighting's Relight These Maps would take (Maps, Episode, Game), with their files and sizes, without relighting them."),
         command("Menu Rows", "menu_vr rows").help("menu_vr rows: this page's rows as drawn (MROW: row, top, label), the scroll, the section gap, and whether the laser and mouse find each row where it is drawn."),
         toggle("Menu Links: Print, Do Not Open", vr_menu_link_dryrun)
-            .help("vr_menu_link_dryrun: the version box's Support on Ko-fi link (bottom right of the menus) prints its address "
+            .help("vr_menu_link_dryrun: the version box's Project on GitHub link (bottom right of the menus) prints its address "
                   "in the console instead of opening the desktop's browser (tests)."),
         command("Check for Updates Now", "vr_update_check_now")
             .help("vr_update_check_now: the release feed (latest.json) read now, whatever the hour's cache and Check for "

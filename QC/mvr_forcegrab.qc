@@ -15,10 +15,29 @@ vector(entity item) MVR_PullCenter =
     return BoundsCenter(item);
 }
 
+float(entity item) MVR_IsLooseAmmoMag =
+{
+    return item.classname == "mvr_loose_pistolmag" || item.classname == "mvr_loose_nailmag";
+}
+
+float(vector palm, entity item) MVR_TracePullTarget =
+{
+    return MVR_TraceGrabPoint(palm, MVR_PullCenter(item),
+        MVR_IsLooseWeapon(item) || MVR_IsLooseAmmoMag(item));
+}
+
 float(entity item, float off) MVR_Pullable =
 {
     if (!item || !item.modelindex || item.solid != SOLID_TRIGGER) return FALSE;
     if (item.classname == "mvr_live_pistol") return !self.mvr_pistol_round[off];
+    if (item.classname == "mvr_loose_pistolmag")
+        return !self.mvr_mag && (off ? self.weapon == IT_SHOTGUN :
+            self.mvr_offweapon && self.mvr_offweapon.weapon == IT_SHOTGUN);
+    if (item.classname == "mvr_loose_nailmag") {
+        entity gun = MVR_NailMagGun(off);
+        return !self.nail_mag && gun && gun.spiker == item.spiker;
+    }
+    if (item.classname == "mvr_knight_mag") return KnightCanHoldMag(item,off);
     if (item.classname == "mvr_live_flak") return MVR_CanCatchFlakShell(off);
     if (MVR_IsLooseWeapon(item)) return MVR_CanPickUpLooseWeapon(off, item);
     return (item.flags & FL_ITEM) && item.touch && item.touch != SUB_Null;
@@ -82,7 +101,7 @@ entity(float off, vector palm, float reach) MVR_FindPullTarget =
         float alignment = along / distance;
         // Give the whole pickup a target area around its center, especially close up.
         if (alignment <= best || vlen(offset - aim * along) > along * slope + 16) continue;
-        if (!MVR_TraceGrabPoint(palm, point, MVR_IsLooseWeapon(item))) continue;
+        if (!MVR_TracePullTarget(palm, item)) continue;
         best = alignment;
         target = item;
     }
@@ -102,7 +121,7 @@ void(float off) MVR_ForceHand =
     if (!(self.vrbits0 & MVR_TRACKED) || !cvar("vr_forcegrab_mode") ||
         (held && held != IT_NO_WEAPON) || (self.customflags & CFL_WEAPONLOCK) ||
         self.animcontroller.owner != self || (self.vrbits0 & (off ? 131072 : 262144)) ||
-        self.nail_mag || (self.mvr_mag && off != self.mvr_mag_off) ||
+        self.knight_mag[off] || self.nail_mag || (self.mvr_mag && off != self.mvr_mag_off) ||
         (off ? self.mvr_slide_grab : (self.mvr_offweapon && self.mvr_offweapon.mvr_slide_grab)) ||
         ((self.knight_part || self.knight_stroke) && self.knight_active && off == (self.knight_active > 0)) ||
         self.mvr_pistol_round[off] || MVR_SupportHoldingPart(off)) {
@@ -140,10 +159,19 @@ void(float off) MVR_ForceHand =
         MVR_EndPull(off);
         if (flight.classname == "mvr_live_pistol") {
             MVR_HoldPistolRound(off, flight);
-        } else if (flight.classname == "mvr_live_flak") {
+        } else if (flight.classname == "mvr_loose_pistolmag") {
             if (!MVR_Pullable(flight, off)) return;
+            flight.wait = 1;
+            MVR_HoldPistolMag(flight, !off);
+        } else if (flight.classname == "mvr_loose_nailmag") {
+            if (!MVR_Pullable(flight, off)) return;
+            MVR_HoldNailMag(flight, MVR_NailMagGun(off), palm);
+        } else if (flight.classname == "mvr_knight_mag") {
+            if (KnightCanHoldMag(flight,off)) KnightHoldMag(flight,off,FALSE);
+        } else if (flight.classname == "mvr_live_flak") {
+            if (!MVR_Pullable(flight,off)) return;
             self.flak_shell_pinch = FALSE;
-            MVR_HoldFlakShell(flight, palm);
+            MVR_HoldFlakShell(flight,palm);
         } else if (MVR_IsLooseWeapon(flight)) {
             if (!MVR_Pullable(flight, off)) return;
             MVR_PickUpLooseWeapon(off, flight);
@@ -173,7 +201,7 @@ void(float off) MVR_ForceHand =
     entity item = off ? self.offhand_fgtarget : self.mainhand_fgtarget;
     if (!trigger || !MVR_Pullable(item, off) ||
         vlen(MVR_PullCenter(item) - palm) > reach + 24 ||
-        !MVR_TraceGrabPoint(palm, MVR_PullCenter(item), MVR_IsLooseWeapon(item)))
+        !MVR_TracePullTarget(palm, item))
         item = MVR_FindPullTarget(off, palm, reach);
 
     if (off) {
@@ -185,7 +213,7 @@ void(float off) MVR_ForceHand =
     }
     if (!item || !trigger) return;
 
-    if (!MVR_TraceGrabPoint(palm, MVR_PullCenter(item), MVR_IsLooseWeapon(item))) return;
+    if (!MVR_TracePullTarget(palm, item)) return;
     vector point = trace_endpos;
     vector delta = point - palm;
     if (!MVR_PullFlick(off, delta)) return;
@@ -205,6 +233,8 @@ void(float off) MVR_ForceHand =
     traceline(mid, mid + '0 0 1' * (arc + 8), TRUE, item);
     arc = max(0, (arc + 8) * trace_fraction - 8);
     float duration = item.mvr_fg_duration;
+    if (MVR_IsLooseAmmoMag(item) && item.nextthink > 0)
+        item.nextthink = max(item.nextthink, time + duration + 0.4);
     item.mvr_fg_gravity = 8 * arc / (duration * duration);
     vector launchPoint = MVR_IsLooseWeapon(item) ? item.origin : point;
     item.velocity = (palm - launchPoint) / duration;

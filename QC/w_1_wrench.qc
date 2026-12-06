@@ -76,7 +76,7 @@ void(float kind) MVR_DropMelee =
 
 float() weaponanim_wrench =
 {
-	if (self.weapon == IT_AXE && has_berserk(self))
+	if (!(self.vrbits0 & MVR_TRACKED) && self.weapon == IT_AXE && has_berserk(self))
 		return weaponanim_berserk();
 
 	if (self.vrbits0 & MVR_TRACKED) return FALSE;
@@ -136,7 +136,7 @@ void() weaponanim_wrench_loop =
 
 void() weaponanim_draw_wrench =
 {		
-	if (self.weapon == IT_AXE && has_berserk(self)) {
+	if (!(self.vrbits0 & MVR_TRACKED) && self.weapon == IT_AXE && has_berserk(self)) {
 		weaponanim_draw_berserker();
 		return;
 	}
@@ -363,11 +363,11 @@ void(entity hitent, vector org, vector dir, float kind) hitwrench =
 }
 .vector wrench_last_grip, wrench_last_tip, wrench_last_origin;
 .float vryaw, wrench_last_yaw, wrench_sample, wrench_started, wrench_moving;
-.float wrench_swinging;
+.float wrench_swinging, wrench_stroke_distance;
 
 void(entity state, float kind, vector grip, vector tip, vector motion) MVR_WrenchContact =
 {
-    traceline2(grip, tip, self, FALSE);
+    traceline2(grip, tip, self, 2560);
     if (trace_fraction == 1 || trace_startsolid) return;
     entity target = trace_ent;
     if (kind == MVR_MACE && target.takedamage && state.melee_hit) return;
@@ -375,19 +375,20 @@ void(entity state, float kind, vector grip, vector tip, vector motion) MVR_Wrenc
     // Each player's swing owns its contacts, including a single contact for the world.
     entity mark = world;
     while ((mark = find(mark, classname, "mvr_wrench_contact"))) {
-        if (mark.owner == self && mark.melee_kind == kind && mark.enemy == target && mark.ltime == state.wrench_started)
+        if (mark.owner == state && mark.melee_kind == kind && mark.enemy == target && mark.ltime == state.wrench_started)
             return;
     }
     if (target.takedamage) state.melee_hit = TRUE;
     mark = spawn();
     mark.classname = "mvr_wrench_contact";
-    mark.owner = self;
+    mark.owner = state;
     mark.melee_kind = kind;
     mark.enemy = target;
     mark.ltime = state.wrench_started;
     mark.think = SUB_Remove;
     mark.nextthink = time + 0.8;
 
+    haptic(state == self, 0, 0.06, 0, 0.55);
     self.show_hostile = time + 1;
     makevectors(vectoangles(motion));
     hitwrench(target, contact, motion * 20, kind);
@@ -395,6 +396,15 @@ void(entity state, float kind, vector grip, vector tip, vector motion) MVR_Wrenc
 
 void(entity state, float kind, vector grip, vector tip) MVR_MeleeSwing =
 {
+    float main = state == self;
+    vector velocity = main ? self.handvel : self.offhandvel;
+    // A missing muzzle vertex can report the grip or the zero vector.
+    if (tip == '0 0 0' || vlen(tip - grip) < 4 || vlen(tip - grip) > 64) {
+        makevectors(main ? self.handrot : self.offhandrot);
+        if (kind == MVR_GREATSWORD) tip = grip + v_up * 38;
+        else if (kind == MVR_MACE) tip = grip + v_up * 20;
+        else tip = grip + v_forward * 6 + v_up * 16;
+    }
     vector previous_tip = state.wrench_last_tip;
     vector previous_grip = state.wrench_last_grip;
     vector step = tip - previous_tip;
@@ -403,9 +413,11 @@ void(entity state, float kind, vector grip, vector tip) MVR_MeleeSwing =
     float reset = !state.wrench_sample || elapsed > 0.12 ||
         vlen(step) > 48 || vlen(body_step) > 32 || fabs(self.vryaw - state.wrench_last_yaw) > 15;
     if (!reset && tip == previous_tip && grip == previous_grip) {
-        state.wrench_sample = time;
-        state.wrench_last_origin = self.origin;
-        if (time - state.wrench_moving > 0.09) state.wrench_swinging = FALSE;
+        // Several server ticks can share one tracking sample.
+        if (time - state.wrench_moving > 0.09) {
+            state.wrench_swinging = FALSE;
+            state.wrench_stroke_distance = 0;
+        }
         return;
     }
     state.wrench_sample = time;
@@ -414,28 +426,39 @@ void(entity state, float kind, vector grip, vector tip) MVR_MeleeSwing =
     state.wrench_last_origin = self.origin;
     state.wrench_last_yaw = self.vryaw;
     if (reset || elapsed <= 0 || vlen(tip - grip) < 4) {
+        state.wrench_stroke_distance = 0;
         state.wrench_swinging = FALSE;
         return;
     }
 
     vector swing = step - body_step;
-    float speed = vlen(swing) / elapsed;
-    if (speed < 32) {
+    float units_per_metre = 26.246719 * max(0.01, cvar("vr_world_scale"));
+    float distance = vlen(swing) / units_per_metre;
+    float tip_speed = distance / elapsed;
+    if (tip_speed < 1 || vlen(velocity) < 0.35) {
+        state.wrench_stroke_distance = 0;
         if (time - state.wrench_moving > 0.09) state.wrench_swinging = FALSE;
         return;
     }
     state.wrench_moving = time;
     if (!state.wrench_swinging) {
-        if (speed < 72 || time < state.attack_finished) return;
+        if (tip_speed < 1.75 || vlen(velocity) < 0.65) {
+            state.wrench_stroke_distance = 0;
+            return;
+        }
+        state.wrench_stroke_distance += distance;
+        if (state.wrench_stroke_distance < 0.08 || time < state.wrench_started + 0.35) return;
         state.wrench_swinging = TRUE;
         state.melee_hit = FALSE;
         state.wrench_started = time;
-        state.attack_finished = time + 0.8;
+
         sound(self, CHAN_OTHER, "impact/wrench_swing.wav", 1, ATTN_NORM);
         SuperDamageSound();
         SUB_CallAsSelf(player_wrench1, self.animcontroller);
     }
-    if (time - state.wrench_started > 0.55) return;
+
+
+    if (time - state.wrench_started > 0.35) return;
 
     // Sweep the length of the wrench through successive poses, stopping each
     // ray at its first obstruction. A later part of the arc may reach another foe.
@@ -450,10 +473,10 @@ void(entity state, float kind, vector grip, vector tip) MVR_MeleeSwing =
 
 void() MVR_WrenchFrame =
 {
-    if ((self.weapon != IT_AXE && !MVR_MeleeKind(self.weapon)) || (self.weapon == IT_AXE && has_berserk(self)) || !(self.vrbits0 & MVR_TRACKED)) {
+    if ((self.weapon != IT_AXE && !MVR_MeleeKind(self.weapon)) || !(self.vrbits0 & MVR_TRACKED)) {
         if (self.weapon == IT_AXE && self.weaponmodel == "progs/v_mvrwrench.mdl") {
             self.weaponmodel = "progs/v_wrench.mdl";
-            if (self.weapon == IT_AXE && has_berserk(self)) self.weaponmodel = "progs/v_berserk.mdl";
+            if (!(self.vrbits0 & MVR_TRACKED) && self.weapon == IT_AXE && has_berserk(self)) self.weaponmodel = "progs/v_berserk.mdl";
             weaponanim_draw_wrench();
         }
         self.wrench_sample = self.wrench_swinging = 0;

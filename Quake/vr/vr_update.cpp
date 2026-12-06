@@ -47,11 +47,11 @@ namespace
 
 constexpr za::I64 cacheSeconds = 60 * 60;          // an answer younger than this is not asked for again
 constexpr za::SizeT maxFeedBytes = 256 * 1024;     // latest.json is under 2 KB: anything this big is not it
-constexpr char cacheMagic[] = "#quakevr-update-1";
+constexpr char cacheMagic[] = "#monolithvr-update-1";
 constexpr const char* defaultFeeds[] = {
-    "https://github.com/vittorioromeo/quakevr/releases/latest/download/latest.json", // (the Latest release's asset)
+    "https://github.com/TheDayDude/QuakeVR-Monolith-Edition/releases/latest/download/latest.json", // (the Latest release's asset)
 };
-constexpr const char* defaultPage = "https://github.com/vittorioromeo/quakevr/releases/latest";
+constexpr const char* defaultPage = "https://github.com/TheDayDude/QuakeVR-Monolith-Edition/releases/latest";
 const char* acceptHeader = "Accept: application/json"; // (file scope: download_t.headers wants a const char**)
 
 // What a check found (the thread's answer, and the main thread's copy of the last one).
@@ -616,7 +616,7 @@ void status_f()
     refreshNotice();
     if(hasNotice)
     {
-        Con_Printf("update check: notice \"Update available: Quake VR: Unleashed %s\" -> %s\n", current.version.cStr(),
+        Con_Printf("update check: notice \"Update available: Quake: Monolith VR %s\" -> %s\n", current.version.cStr(),
             current.page.cStr());
     }
     else

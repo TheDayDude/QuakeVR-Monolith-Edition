@@ -6,9 +6,9 @@
 float(float off) MVR_SupportHoldingPart =
 {
     float holder = self.mvr_offweapon ? self.mvr_offweapon.weapon : 0;
-    return ((self.flak_held || self.flak_stroke) && off != (holder == IT_SUPER_SHOTGUN)) ||
+    return self.knight_mag[off] || ((self.flak_held || self.flak_stroke) && off != (holder == IT_SUPER_SHOTGUN)) ||
         ((self.rebar_bundle || self.rebar_pull) && off != (holder == IT_SUPER_NAILGUN)) ||
-        (self.knight_stroke && fabs(self.knight_active) == WID_TRENCH && off == (self.knight_active > 0)) ||
+        (self.knight_stroke && fabs(self.knight_active) >= WID_TRENCH && fabs(self.knight_active) <= WID_PLASMA && off == (self.knight_active > 0)) ||
         (self.mmml_held && off != (holder == IT_ROCKET_LAUNCHER)) ||
         (self.gren_held && off != (holder == IT_GRENADE_LAUNCHER));
 }
@@ -43,6 +43,7 @@ void(entity gun) MVR_OffGunFrame =
 {
     float saved_weapon = self.weapon, saved_frame = self.weaponframe, ammo = self.currentammo;
     float saved_attack_finished = self.attack_finished, saved_attackpressed = self.attackpressed;
+    float saved_attackhold = self.attackhold;
     float saved_nextthink = self.nextthink;
     void() saved_think = self.think;
     float bits = self.vrbits0;
@@ -53,6 +54,7 @@ void(entity gun) MVR_OffGunFrame =
     self.attack_finished = gun.attack_finished;
     self.attackpressed = gun.mvr_held_gun_trigger;
     MVR_SwapGunHandInputs();
+    self.attackhold = self.button0 && self.attackpressed;
     // The primary grip is the support grip for an off-hand gun.
     self.vrbits0 = (bits &~ (2 | 4 | 131072)) | ((bits & (8 | 16)) / 4) | ((bits & 262144) / 2);
     if ((saved_weapon && saved_weapon != IT_NO_WEAPON) || (self.mvr_mag && self.mvr_mag_off) || self.nail_mag || self.mvr_pistol_round[0] || self.knight_part)
@@ -88,6 +90,7 @@ void(entity gun) MVR_OffGunFrame =
     self.currentammo = ammo;
     self.attack_finished = saved_attack_finished;
     self.attackpressed = saved_attackpressed;
+    self.attackhold = saved_attackhold;
     self.think = saved_think;
     self.nextthink = saved_nextthink;
     self.vrbits0 = bits;
@@ -104,4 +107,47 @@ void() MVR_SharedGunFrames =
     if (id != IT_ROCKET_LAUNCHER) MVR_MMMLFrame();
     if (id == IT_SUPER_SHOTGUN || id == IT_SUPER_NAILGUN || id == IT_GRENADE_LAUNCHER ||
         id == IT_ROCKET_LAUNCHER || id == IT_LIGHTNING) MVR_OffGunFrame(gun);
+}
+
+.vector mvr_fist_last[2], mvr_fist_origin[2];
+.float mvr_fist_time[2], mvr_fist_hit[2], mvr_fist_yaw[2];
+
+void(float off) MVR_PunchHand =
+{
+    float id = off ? self.weapon2 : self.weapon;
+    if (!(self.vrbits0 & MVR_TRACKED) || !(self.vrbits0 & (off ? 2 : 8)) ||
+        (id && id != IT_NO_WEAPON) || (self.vrbits0 & (off ? 131072 : 262144)) ||
+        self.mvr_pistol_round[off] || (self.mvr_mag && off != self.mvr_mag_off) ||
+        self.nail_mag || MVR_SupportHoldingPart(off) ||
+        (self.knight_part && off == (self.knight_active > 0)) ||
+        (off ? self.offhand_fgpulled : self.mainhand_fgpulled) ||
+        self.health <= 0 || self.customflags & CFL_WEAPONLOCK) {
+        self.mvr_fist_time[off] = self.mvr_fist_hit[off] = 0;
+        return;
+    }
+
+    vector palm = off ? self.offhandpos : self.handpos;
+    vector velocity = off ? self.offhandvel : self.handvel;
+    vector previous = self.mvr_fist_last[off] + self.origin - self.mvr_fist_origin[off];
+    float elapsed = time - self.mvr_fist_time[off];
+    float yawstep = fabs(self.vryaw - self.mvr_fist_yaw[off]);
+    float sampled = self.mvr_fist_time[off];
+    self.mvr_fist_last[off] = palm;
+    self.mvr_fist_origin[off] = self.origin;
+    self.mvr_fist_time[off] = time;
+    self.mvr_fist_yaw[off] = self.vryaw;
+    float speed = vlen(velocity);
+    if (speed < 0.8) self.mvr_fist_hit[off] = FALSE;
+    if (!sampled || elapsed <= 0 || elapsed > 0.12 || yawstep > 15 ||
+        speed < 1.5 || self.mvr_fist_hit[off]) return;
+    vector motion = palm - previous;
+    if (vlen(motion) < 0.1 || vlen(motion) > 48) return;
+    traceline2(previous, palm + normalize(motion) * 4, self, 2560);
+    if (trace_fraction == 1 || trace_startsolid) return;
+    entity target = trace_ent;
+    self.mvr_fist_hit[off] = TRUE;
+    haptic(!off, 0, 0.06, 0, 0.55);
+    if (!target.takedamage) return;
+    self.show_hostile = time + 1;
+    T_Damage(target, self, self, has_berserk(self) ? 480 : 48, DMGTYPE_MELEE);
 }

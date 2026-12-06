@@ -50,6 +50,7 @@ w_7_clusterrocket.qc
 w_8_invoker.qc
 w_berserk.qc
 mvr_trench.qc
+mvr_trench_mag.qc
 weapons_use.qc
 mvr_holsters.qc
 mvr_weapon_hands.qc

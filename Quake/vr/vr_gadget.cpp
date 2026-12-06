@@ -247,14 +247,12 @@ namespace
 
 constexpr glm::vec4 white{1.f};
 
-// The screen's palette. In its own colours (Shade::Screen's trueColor): a dark background and lines in the screen's
-// colour (vr_gadget_screen_hue, by default the player's: vr_hue.hpp; _background, _brightness), the labels and icons
-// in it, the values near-white (vr_gadget_screen_text_white) with a dark outline, warnings red. Text and values are
-// over 10:1 against the background (white 17:1), the red over 7:1.
+// Monolith's status panel colours. The configured screen hue still drives
+// the glow, CRT interference and wrist log.
 struct Palette
 {
     glm::vec3 background;
-    glm::vec3 scanline;
+    glm::vec3 bevel;
     glm::vec3 line;   // the frame, the rules, the bars' outlines
     glm::vec4 text;   // the screen's colour at full strength: its light, its glow, the static (and the wrist log's)
     glm::vec3 label;  // labels and icons
@@ -272,13 +270,15 @@ struct Palette
     const float whiteness = CLAMP(0.f, vr_gadget_screen_text_white.value, 1.f);
     const auto cap = [](const glm::vec3& c) { return glm::min(c, glm::vec3{1.f}); };
     Palette p;
-    p.background = hue::color(own, 0.6f, 0.045f * back);
-    p.scanline = hue::color(own, 0.6f, 0.032f * back);
-    p.line = cap(hue::color(own, 0.58f, 0.55f * bright));
+    // Slate and steel from Monolith's status bar, with its rust-coloured digits
+    // echoed in the rules and labels.
+    p.background = cap(glm::vec3{19.f, 19.f, 27.f} * (back / 255.f));
+    p.bevel = cap(glm::vec3{63.f, 63.f, 63.f} * (back / 255.f));
+    p.line = cap(glm::vec3{0.56f, 0.26f, 0.20f} * bright);
     p.text = glm::vec4{cap(hue::color(own, 0.55f, bright)), 1.f};
-    p.label = cap(glm::mix(hue::color(own, 0.5f, 0.9f), glm::vec3{0.82f}, whiteness) * bright); // (a step under the values)
-    p.value = cap(whitened(hue::color(own, 0.5f, 1.f), whiteness) * bright);
-    p.dim = cap(hue::color(own, 0.45f, 0.55f * bright));
+    p.label = cap(glm::vec3{0.86f, 0.65f, 0.53f} * bright);
+    p.value = cap(glm::mix(p.label, glm::vec3{0.96f, 0.92f, 0.86f} * bright, whiteness));
+    p.dim = cap(glm::vec3{0.55f, 0.47f, 0.43f} * bright);
     p.warn = cap(glm::vec3{1.f, 0.42f, 0.36f} * bright);
     p.shadow = p.background * 0.2f;
     return p;
@@ -317,6 +317,12 @@ void drawText(float x, float y, float size, const char* str, const glm::vec3& rg
 // A grey picture in `rgb`, `scale`d, over the same outline (the game's own when it has no grey one).
 void drawPic(float x, float y, int id, float scale, const glm::vec3& rgb, const Palette& pal)
 {
+    // Keep the original Monolith art for the face, armour and ammo.
+    if(id >= PicFace && id < PicKey)
+    {
+        gfx::draw2D::pic(x, y, picNames[id], scale);
+        return;
+    }
     qpic_t* p = greyPic(id);
     if(!p)
     {
@@ -743,11 +749,14 @@ void layout()
     const Palette pal = palette();
     const Readout r = readout();
 
-    // A dark tinted screen with faint scanlines (the CRT look has its own) and a frame.
     fill(0.f, 0.f, width, height, pal.background);
-    for(int y = 0; y < height && crtStrength() <= 0.f; y += 3)
+    for(float y : tileY)
     {
-        fill(0.f, static_cast<float>(y), width, 1.f, pal.scanline);
+        for(float x : tileX)
+        {
+            fill(x - 2.f, y, tileWidth + 4.f, 33.f, pal.bevel * 0.57f);
+            fill(x - 2.f, y, tileWidth + 4.f, 1.f, pal.bevel);
+        }
     }
     // Exhausted (no stamina left, vr_gadget_stamina): the frame blinks red, to be seen out of the corner of the eye.
     const bool alarm = vr_gadget_stamina.value && r.melee.stamina && r.melee.left <= 0.f && blinkOn();
@@ -811,8 +820,15 @@ void glow(const Pose& pose)
 {
     const float k = vr_gadget_light.value * gearlights::light(); // (dimmed: the gear lights)
     const float bright = CLAMP(0.f, vr_gadget_screen_brightness.value, 2.f);
-    if(!pose.valid || k <= 0.f || bright <= 0.f)
+    if(!pose.valid || (!pose.lookedAt && !doom::onGadget()) || k <= 0.f || bright <= 0.f)
     {
+        for(dlight_t& light : cl_dlights)
+        {
+            if(light.key == beamLightKey || light.key == glowLightKey)
+            {
+                light.radius = 0.f;
+            }
+        }
         return;
     }
     light(beamLightKey, pose, 14.f, 36.f, bright * k * 1.1f);
@@ -1510,7 +1526,7 @@ void layoutHologram()
     holo.shown = 0.f;
     holo.shownFrame = host_framecount;
     collectMessages();
-    if(!current.valid)
+    if(!current.valid || !current.lookedAt)
     {
         return;
     }
@@ -2034,7 +2050,7 @@ void layoutFps()
     }
     fps.frame = host_framecount;
     fps.quad.clear();
-    if(!fpsOn() || !current.valid || !fpsTarget.texture || fpsDrawnMode != fpsMode())
+    if(!fpsOn() || !current.valid || !current.lookedAt || !fpsTarget.texture || fpsDrawnMode != fpsMode())
     {
         return;
     }
@@ -2325,7 +2341,7 @@ void drawScreen()
     doom::drawPanel(); // (vr_doom_panel: Doom's floating panel)
     // Doom open on the gadget (vr_doom): its picture instead of the HUD's.
     const gfx::Texture doomTexture = doom::onGadget() ? doom::gadgetTexture() : 0;
-    if(!active() || !current.valid || (!target.texture && !doomTexture))
+    if(!active() || !current.valid || (!doomTexture && (!current.lookedAt || !target.texture)))
     {
         return;
     }
@@ -2376,7 +2392,7 @@ void drawScreen()
     }
     gfx::draw(quad, gfx::sceneViewProjection(),
         {.shade = gfx::Shade::Screen, .blend = gfx::Blend::Opaque, .depthTest = true, .depthWrite = true,
-            .params = {time, k, g, textGlow()},
+            .params = {time, k * 0.35f, g * 0.35f, textGlow()},
             .screen = {width, height, 0.5f}, .trueColor = true},
         target.texture);
 }
@@ -2409,7 +2425,7 @@ bool screenGlow(Glow& out)
 {
     const float k = CLAMP(0.f, vr_screen_glow.value, 3.f) * gearlights::light(); // (dimmed: the gear lights)
     const float bright = CLAMP(0.f, vr_gadget_screen_brightness.value, 2.f);
-    if(k <= 0.f || bright <= 0.f || !active() || !current.valid || !target.texture)
+    if(k <= 0.f || bright <= 0.f || !active() || !current.valid || !current.lookedAt || !target.texture)
     {
         return false;
     }
@@ -2431,7 +2447,7 @@ bool log(Log& out)
 {
     out.lines.clear();
     out.alpha.clear();
-    if(!logShown())
+    if(!logShown() || !current.lookedAt)
     {
         return false;
     }
@@ -2589,6 +2605,7 @@ void gadgetInfo_f()
     const glm::mat3& a = current.axes;
     Con_Printf("gadget: origin %.3f %.3f %.3f right %.4f %.4f %.4f up %.4f %.4f %.4f out %.4f %.4f %.4f\n", o.x, o.y, o.z,
         a[0].x, a[0].y, a[0].z, a[1].x, a[1].y, a[1].z, a[2].x, a[2].y, a[2].z);
+    Con_Printf("gadget: wrist HUD %s\n", current.lookedAt ? "awake" : "asleep");
 }
 
 // vr_gadget_screen_dump [name]: the screen's image as drawn this frame (before the CRT and the glow), flat, to screenshots/<name>.png (default gadget_screen), for tests.

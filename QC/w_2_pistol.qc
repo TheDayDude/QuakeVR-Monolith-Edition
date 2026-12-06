@@ -21,10 +21,16 @@
 
 float() weaponanim_pistol =
 {
+	if (self.vrbits0 & MVR_TRACKED) {
+		if (self.attackhold || self.mvr_slide_grab || self.mvr_slide_travel > 0) return FALSE;
+		if (!MVR_PistolHasRound(self)) {
+			MVR_DryFire(TRUE);
+			return FALSE;
+		}
+	}
+
 	if (self.attack_finished > time)
 		return FALSE;
-
-	if ((self.vrbits0 & MVR_TRACKED) && (self.attackhold || self.mvr_slide_grab || self.mvr_slide_travel > 0 || !MVR_PistolHasRound(self))) return FALSE;
 
 	// detects if a reload is still happening without having to rely on attack_finished
 	if (self.think == weaponanim_reloadpistol_loop) 
@@ -446,7 +452,8 @@ void() Eject_BulletCasing =
 	casing.alpha = 1;
 	//casing.avelocity = '-200 -400 0'; //'0 -200 0'
 	casing.avelocity = [-170 - crandom()*60, -370 - crandom() * 60, 0];
-	SUB_ChangeModel (casing, "progs/bullet_casing.mdl");
+	SUB_ChangeModel (casing, (self.vrbits0 & MVR_TRACKED) ?
+        "progs/mvr_pistol_casing.mdl" : "progs/bullet_casing.mdl");
 	
 }
 

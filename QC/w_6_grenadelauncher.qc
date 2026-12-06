@@ -19,11 +19,18 @@
 
 float() weaponanim_qbj3grenade =
 {
+    if (self.vrbits0 & MVR_TRACKED) {
+        if (self.gren_wait_release) return FALSE;
+        if (!self.gren_loaded) {
+            MVR_DryFire(!self.attackhold);
+            return FALSE;
+        }
+    }
+
 	if (self.attack_finished > time)
 		return FALSE;
 
     if (self.vrbits0 & MVR_TRACKED) {
-        if (!self.gren_loaded || self.gren_wait_release) return FALSE;
         self.gren_loaded--;
         self.currentammo = self.weaponframe = self.gren_loaded;
         self.attack_finished = time + .6;

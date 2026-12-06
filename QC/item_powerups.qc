@@ -67,7 +67,8 @@ void(entity h, float t) powerup_gorgon =
 
 	entity oself = self;
 	self = h;
-	W_ChangeWeapon(IT_AXE, TRUE);
+	if (h.vrbits0 & MVR_TRACKED) MVR_StowBerserkWeapons();
+	else W_ChangeWeapon(IT_AXE, TRUE);
 	self = oself;
 }
 */
@@ -77,6 +78,7 @@ void(entity h, float t) powerup_gorgon =
 powerup_berserk
 ===============
 */
+void() MVR_StowBerserkWeapons;
 void(entity h, float t) powerup_berserk =
 {
 
@@ -93,7 +95,8 @@ void(entity h, float t) powerup_berserk =
 	
 	entity oself = self;
 	self = h;
-	W_ChangeWeapon(IT_AXE, TRUE);
+	if (h.vrbits0 & MVR_TRACKED) MVR_StowBerserkWeapons();
+	else W_ChangeWeapon(IT_AXE, TRUE);
 	self = oself;
 	
 }

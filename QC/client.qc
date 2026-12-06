@@ -63,7 +63,14 @@ void() SetChangeParms =
 	MVR_SaveHolsterParms();
     parm43 = self.knight_owned;
     parm44 = self.knight_reserve[0]; parm45 = self.knight_reserve[1]; parm46 = self.knight_reserve[2];
-    if (self.knight_part && self.knight_part.classname == "mvr_live_trench") parm44++;
+    if (self.knight_part && self.knight_part.classname == "mvr_live_flak") parm44++;
+    if (self.knight_part.classname == "mvr_held_plasma_cell") parm45 += self.knight_part.count/20;
+    if (self.knight_part.classname == "mvr_held_quad_rocket") parm46++;
+    for (float h = 0; h < 2; h++) {
+        entity mag = self.knight_mag[h];
+        if (mag && mag.weapon == WID_TRENCH) parm44 += mag.count;
+        else if (mag) parm45 += mag.count/20;
+    }
     parm47 = self.knight_loaded[0]+16*self.knight_ready[0];
     parm48 = self.knight_loaded[1]+32*self.knight_ready[1]; parm49 = self.knight_loaded[2];
 	parm12 = self.melee_owned;
@@ -1692,7 +1699,7 @@ void() CheckPowerups =
 			self.berserk_time = 0;
 			csf_clear(self, 100);
 
-			if (self.weapon == IT_AXE)
+			if (!(self.vrbits0 & MVR_TRACKED) && self.weapon == IT_AXE)
 			{
 				if (W_CheckWeapon(IT_AXE, self) == WEAPONSTAT_AVAILABLE)
 					W_ChangeWeapon(IT_AXE, TRUE); // force weapon reset to restore wrench model
@@ -1741,7 +1748,7 @@ void() CheckPowerups =
 			self.gorgon_finished = 0;
 			self.gorgon_time = 0;
 
-			if (self.weapon == IT_AXE)
+			if (!(self.vrbits0 & MVR_TRACKED) && self.weapon == IT_AXE)
 			{
 				if (W_CheckWeapon(IT_AXE, self) == WEAPONSTAT_AVAILABLE)
 					W_ChangeWeapon(IT_AXE, TRUE); // force weapon reset to restore wrench model
@@ -1968,6 +1975,8 @@ void() PlayerPostThink =
 	MVR_MeleeHands();
 	MVR_WrenchFrame();
 	MVR_SharedGunFrames();
+	MVR_PunchHand(FALSE);
+	MVR_PunchHand(TRUE);
 	self.button0 = mainTrigger;
 	self.button3 = offTrigger;
 	MVR_ForceHand(FALSE);

@@ -17,8 +17,8 @@ void printVersionLabel();
 // Where the version label is on (vr_menu_version): the menus keep left of x or above y (menu x and y) to stay clear of it
 // (a VR page whose rows or help reach under it ends above it: vr_menu.cpp, layout).
 [[nodiscard]] bool versionLabelClearance(float& x, float& y);
-// The version box's "Support on Ko-fi" link and the update notice above it (vr_menubrand.cpp): whether a spot of the
-// menu (menu x, y) is on either (over this menu now); the Ko-fi link's middle and the notice's (false: not shown); and a
+// The version box's "Project on GitHub" link and the update notice above it (vr_menubrand.cpp): whether a spot of the
+// menu (menu x, y) is on either (over this menu now); the project link's middle and the notice's (false: not shown); and a
 // press of the menus' mouse (K_MOUSE1: the laser's trigger, a click) on one: true if it took it (its page opened, at
 // most once in a second and a half).
 [[nodiscard]] bool versionLinkAt(float x, float y);
@@ -100,7 +100,7 @@ void focusToolbar(int dir);
 
 // vr_mock_laser <x> <y> | back | search | console | advanced | levels | maps | checklist | spectator | recording | kofi |
 // off (tests): the main hand's laser on a spot of the menu, on one of the corner's buttons, on the spectator camera's
-// switch or the Recording button (bottom left) or on the version box's Ko-fi link (bottom right), whatever the hand's
+// switch or the Recording button (bottom left) or on the version box's project link (bottom right), whatever the hand's
 // pose.
 void mockLaser_f();
 

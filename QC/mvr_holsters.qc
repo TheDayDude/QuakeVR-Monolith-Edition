@@ -248,6 +248,55 @@ void(float off, entity gun) MVR_PickUpLooseWeapon =
     MVR_HolsterEquip(off, gun);
 }
 
+void(float off, float slot, float id) MVR_StowWeapon =
+{
+    entity gun = off ? self.nail_off : self.nail_main;
+    if (id != IT_NAILGUN) gun = off ? self.mvr_offweapon : spawn();
+    if (!gun) return;
+    gun.weapon = id;
+    gun.weaponmodel = off ? self.weaponmodel2 : self.weaponmodel;
+    gun.frame = off ? self.weaponframe2 : self.weaponframe;
+    gun.classname = "mvr_holstered_weapon";
+    gun.owner = self;
+    gun.solid = SOLID_NOT;
+    gun.movetype = MOVETYPE_NONE;
+    gun.model = string_null;
+    gun.modelindex = 0;
+    if (id == IT_SHOTGUN && !gun.mvr_pistol_load_saved) {
+        MVR_MoveGunLoad(id, self, gun);
+        gun.mvr_pistol_load_saved = TRUE;
+        MVR_SetGunOwned(self, id, FALSE);
+    }
+    self.mvr_holsters[slot] = gun;
+    if (off) {
+        if (self.mvr_offweapon && self.mvr_offweapon != gun) remove(self.mvr_offweapon);
+        self.mvr_offweapon = self.nail_off = world;
+        self.weapon2 = self.weaponframe2 = 0;
+        self.weaponmodel2 = string_null;
+    } else {
+        if (id == IT_NAILGUN) {
+            self.nail_main = world;
+            self.items &~= IT_NAILGUN;
+        }
+        W_ChangeWeapon(IT_NO_WEAPON, TRUE);
+    }
+    self.mvr_holster_used |= off ? 1 : 2;
+    MVR_SyncHolster(slot);
+}
+
+void() MVR_StowBerserkWeapons =
+{
+    for (float off = 0; off <= 1; off++) {
+        float id = off ? self.weapon2 : self.weapon;
+        if (!id || id == IT_NO_WEAPON) continue;
+        for (float slot = 0; slot < 6; slot++) {
+            if (self.mvr_holsters[slot]) continue;
+            MVR_StowWeapon(off, slot, id);
+            break;
+        }
+    }
+}
+
 void(float off) MVR_HolsterHand =
 {
     float grip = off ? 2 : 8;
@@ -274,38 +323,7 @@ void(float off) MVR_HolsterHand =
         if (holding && hover) self.mvr_holster_used |= off ? 1 : 2;
         MVR_HolsterBuzz(off, hover, oldhover);
         if (canStow && !down && prev) {
-            entity gun = off ? self.nail_off : self.nail_main;
-            if (id != IT_NAILGUN) gun = off ? self.mvr_offweapon : spawn();
-            if (!gun) return;
-            gun.weapon = id;
-            gun.weaponmodel = off ? self.weaponmodel2 : self.weaponmodel;
-            gun.frame = off ? self.weaponframe2 : self.weaponframe;
-            gun.classname = "mvr_holstered_weapon";
-            gun.owner = self;
-            gun.solid = SOLID_NOT;
-            gun.movetype = MOVETYPE_NONE;
-            gun.model = string_null;
-            gun.modelindex = 0;
-            if (id == IT_SHOTGUN && !gun.mvr_pistol_load_saved) {
-                MVR_MoveGunLoad(id, self, gun);
-                gun.mvr_pistol_load_saved = TRUE;
-                MVR_SetGunOwned(self, id, FALSE);
-            }
-            self.mvr_holsters[slot] = gun;
-            if (off) {
-                if (self.mvr_offweapon && self.mvr_offweapon != gun) remove(self.mvr_offweapon);
-                self.mvr_offweapon = self.nail_off = world;
-                self.weapon2 = self.weaponframe2 = 0;
-                self.weaponmodel2 = string_null;
-            } else {
-                if (id == IT_NAILGUN) {
-                    self.nail_main = world;
-                    self.items &~= IT_NAILGUN;
-                }
-                W_ChangeWeapon(IT_NO_WEAPON, TRUE);
-            }
-            self.mvr_holster_used |= off ? 1 : 2;
-            MVR_SyncHolster(slot);
+            MVR_StowWeapon(off, slot, id);
         } else if (canDraw && down && !prev) {
             self.mvr_holsters[slot] = world;
             MVR_HolsterEquip(off, stored);

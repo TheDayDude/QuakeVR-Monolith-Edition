@@ -604,7 +604,7 @@ void flowFrame()
     if(flow.step == Step::Welcome)
     {
         // The author, 2026-10-10: the calibration started too abruptly. In the middle of the view, a few seconds.
-        appendGold(text, "WELCOME TO QUAKE VR: UNLEASHED!");
+        appendGold(text, "WELCOME TO QUAKE: MONOLITH VR!");
         text += "\n\nWe will shortly begin the calibration.\nYou will be asked to pose and make\ncertain movements to "
                 "calibrate your body.";
         drawText(text, 0.f);

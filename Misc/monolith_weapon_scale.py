@@ -7,8 +7,8 @@ from pathlib import Path
 # Relative to each authored model. Shared reload parts use the same factor.
 GROUPS = (
     (0.38, ("v_pistol", "pistol_mag")),
-    (0.65, ("v_mvrnail", "mvr_nailmag", "v_plasmatrench")),
-    (0.70, ("v_spiker", "spikermag", "v_trenchgun", "v_mvrflak", "mvr_flakshell")),
+    (0.65, ("v_mvrnail", "mvr_nailmag", "v_plasmatrench", "plasmatrench_mag")),
+    (0.70, ("v_spiker", "spikermag", "v_trenchgun", "trenchgun_mag", "v_mvrflak", "mvr_flakshell")),
     (0.55, ("v_mvrrebar", "mvr_rebarbundle", "v_quadlauncher")),
     (0.60, ("v_mvrmmml", "mvr_mmmlrack", "v_mvrgren", "mvr_canister")),
     (0.62, ("v_mvrwrench",)),
@@ -355,20 +355,47 @@ def pistol_parts(data, destination):
         else:
             pistol_chamber(points, part_faces, metal_uv(4))
 
-        packed = [bytes((*[round((p[j] - origin[j])/scale[j]) for j in range(3)], round(p[5])))
-                  for p in points]
-        part_faces = [(f, a, b, c) for f, a, b, c in part_faces
-                      if len({packed[a][:3], packed[b][:3], packed[c][:3]}) == 3]
-        out = bytearray(data[:uv])
-        struct.pack_into("<2i", out, 60, len(points), len(part_faces))
-        for _, _, _, u, v, _ in points:
-            out.extend(struct.pack("<3i", 0, round(u), round(v)))
-        for face in part_faces:
-            out.extend(struct.pack("<4i", *face))
-        for _ in range(frames):
-            out.extend(data[start:start + 28])
-            out.extend(b"".join(packed))
-        (destination / f"mvr_pistol_{name}.mdl").write_bytes(out)
+        write_pistol_part(data, destination, name, points, part_faces, uv, start, frames, origin, scale)
+        if name == "body":
+            # Flatten the baked round down to the feed surface and give
+            # those faces the interior metal texture.
+            round_uvs = {
+                frozenset(((939, 135), (941, 145), (915, 149))),
+                frozenset(((939, 135), (915, 149), (909, 143))),
+                frozenset(((1125, 239), (1119, 247), (1111, 241))),
+                frozenset(((986, 116), (956, 112), (962, 104))),
+                frozenset(((986, 116), (962, 104), (986, 108))),
+            }
+            empty_faces = []
+            interior_uv = metal_uv(4)
+            for face, *indices in part_faces:
+                if frozenset(points[i][3:5] for i in indices) in round_uvs:
+                    first = len(points)
+                    floor = min(points[i][2] for i in indices)
+                    points.extend((*points[i][:2], floor, *interior_uv, points[i][5]) for i in indices)
+                    indices = range(first, first + 3)
+                empty_faces.append((face, *indices))
+            if sum(a != b for a, b in zip(part_faces, empty_faces)) != len(round_uvs):
+                raise ValueError("Could not isolate the pistol's baked chamber round")
+            write_pistol_part(data, destination, "body_empty", points, empty_faces,
+                              uv, start, frames, origin, scale)
+
+
+def write_pistol_part(data, destination, name, points, part_faces, uv, start, frames, origin, scale):
+    packed = [bytes((*[round((p[j] - origin[j])/scale[j]) for j in range(3)], round(p[5])))
+              for p in points]
+    part_faces = [(f, a, b, c) for f, a, b, c in part_faces
+                  if len({packed[a][:3], packed[b][:3], packed[c][:3]}) == 3]
+    out = bytearray(data[:uv])
+    struct.pack_into("<2i", out, 60, len(points), len(part_faces))
+    for _, _, _, u, v, _ in points:
+        out.extend(struct.pack("<3i", 0, round(u), round(v)))
+    for face in part_faces:
+        out.extend(struct.pack("<4i", *face))
+    for _ in range(frames):
+        out.extend(data[start:start + 28])
+        out.extend(b"".join(packed))
+    (destination / f"mvr_pistol_{name}.mdl").write_bytes(out)
 
 
 def pistol_magazine(data):
@@ -434,6 +461,9 @@ def main():
     (dest / "v_mvrpistol.mdl").write_bytes(pistol)
     pistol_parts(pistol, dest)
     pistol_round(dest)
+    # Match the VR live round's length (0.984 units) with the 4.594-unit brass mesh.
+    casing = repo.parent / "monolith_devkit/progs/bullet_casing.mdl"
+    (dest / "mvr_pistol_casing.mdl").write_bytes(scaled_model(casing, 0.984375 / 4.59403))
     (dest / "pistol_mag.mdl").write_bytes(pistol_magazine(pistol))
 
 

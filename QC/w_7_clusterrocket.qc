@@ -19,11 +19,18 @@
 
 float() weaponanim_boxrocket =
 {
+	if (self.vrbits0 & MVR_TRACKED) {
+		if (self.mmml_wait_release) return FALSE;
+		if (!self.mmml_loaded) {
+			MVR_DryFire(!self.attackhold && !self.mmml_remaining);
+			return FALSE;
+		}
+	}
+
 	if (self.attack_finished > time)
 		return FALSE;
 
 	if (self.vrbits0 & MVR_TRACKED) {
-		if (!self.mmml_loaded || self.mmml_wait_release) return FALSE;
 		self.mmml_loaded = self.currentammo = 0;
 		self.mmml_remaining = 8;
 		self.mmml_next = time + .1;

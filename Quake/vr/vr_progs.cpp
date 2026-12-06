@@ -258,6 +258,11 @@ extern "C" void VR_OnProgsLoaded()
 #define QVR_FIELD(name) b.fields.name = ED_FindFieldOffset(#name);
 #include "vr_fields.inc"
 #undef QVR_FIELD
+        b.fields.count = ED_FindFieldOffset("count");
+        b.fields.nail_mag = ED_FindFieldOffset("nail_mag");
+        b.fields.nail_rounds = ED_FindFieldOffset("nail_rounds");
+        b.fields.knight_mag[0] = ED_FindFieldOffset("knight_mag[0]");
+        b.fields.knight_mag[1] = ED_FindFieldOffset("knight_mag[1]");
 
         b.OnSpawnServerBeforeLoad = findFunction("OnSpawnServerBeforeLoad");
         b.OnSpawnServerAfterLoad = findFunction("OnSpawnServerAfterLoad");

@@ -4,6 +4,35 @@ void(float ok, string message) PistolAssert =
     pistol_test_checks += 1;
     if (!ok) error(message);
 }
+void(entity mag, float off) PistolTestForceCatchMag =
+{
+    vector palm = '-396 194 72';
+    setorigin(mag, palm + '100 0 0' - (MVR_PullCenter(mag) - mag.origin));
+    self.vrbits0 = MVR_TRACKED;
+    self.button0 = self.button3 = FALSE;
+    if (off) {
+        self.offhandpos = palm;
+        self.offhandrot = '0 0 0';
+        self.offhandvel = '-10 0 10';
+    } else {
+        self.handpos = palm;
+        self.handrot = '0 0 0';
+        self.handvel = '-10 0 10';
+    }
+    MVR_ForceHand(off);
+    PistolAssert((off ? self.offhand_fgtarget : self.mainhand_fgtarget) == mag, "loose magazine can be targeted");
+    if (off) self.button3 = TRUE;
+    else self.button0 = TRUE;
+    MVR_ForceHand(off);
+    PistolAssert(mag.fg_state == 1 && !mag.vr_rigid, "magazine flick starts flight");
+    mag.mvr_fg_elapsed = mag.mvr_fg_duration - frametime;
+    if (off) self.offhandpos = MVR_PullCenter(mag);
+    else self.handpos = MVR_PullCenter(mag);
+    self.vrbits0 |= off ? 2 : 8;
+    MVR_ForceHand(off);
+    PistolAssert(!mag.fg_state && mag.solid == SOLID_NOT && !mag.nextthink, "catch clears flight and despawn");
+}
+
 void() MVR_RunPistolTests =
 {
     if (pistol_test_ran) return;
@@ -56,8 +85,12 @@ void() MVR_RunPistolTests =
     PistolAssert(magazine.angles == '-20 35 45', "pouch magazine follows initial wrist rotation");
     self.offhandrot = '-25 90 70';
     self.vrbits0 |= 4;
+    float saved_frametime = frametime;
+    frametime = 0.02;
     MVR_PistolFrame();
-    PistolAssert(magazine.angles == '25 90 70', "held magazine follows wrist rotation");
+    frametime = saved_frametime;
+    PistolAssert(magazine.origin == self.offhandpos && magazine.angles != '25 90 70' &&
+        vlen(magazine.mvr_held_ammo_spin) > 0, "held magazine stays in the palm and turns with angular inertia");
     self.offhand_hotspot = 0;
     self.offhandvel = '20 30 40';
     self.offhandavel = '1 2 3';
@@ -231,6 +264,57 @@ void() MVR_RunPistolTests =
     self.button3 = TRUE;
     W_WeaponFrame();
     PistolAssert(left.pistol_ammo_count == 9 && self.pistol_ammo_count == 1, "left pistol fires after right hand reload");
+
+    Eject_BulletCasing();
+    entity casing = find(world, classname, "casing");
+    PistolAssert(casing && casing.model == "progs/mvr_pistol_casing.mdl", "VR firing uses the compact brass model");
+    remove(casing);
+    self.vrbits0 = 0;
+    Eject_BulletCasing();
+    casing = find(world, classname, "casing");
+    PistolAssert(casing && casing.model == "progs/bullet_casing.mdl", "flatscreen firing uses the original brass model");
+    remove(casing);
+
+    self.weapon = IT_NO_WEAPON;
+    entity loose_mag = spawn();
+    setmodel(loose_mag, "progs/pistol_mag.mdl");
+    loose_mag.count = 7;
+    MVR_DropPistolMag(loose_mag, '0 0 0', '0 0 0');
+    PistolTestForceCatchMag(loose_mag, FALSE);
+    PistolAssert(self.mvr_mag == loose_mag && self.mvr_mag_off && loose_mag.count == 7,
+        "force catch holds a pistol magazine for the left pistol");
+    self.mvr_mag = world;
+    remove(loose_mag);
+
+    self.mvr_offweapon = world;
+    self.weapon2 = 0;
+    self.weapon = IT_NAILGUN;
+    self.nail_main = spawn();
+    loose_mag = spawn();
+    setmodel(loose_mag, "progs/mvr_nailmag.mdl");
+    loose_mag.nail_rounds = 13;
+    MVR_DropNailMag(loose_mag, '0 0 0', '0 0 0');
+    self.nail_main.spiker = TRUE;
+    PistolAssert(!MVR_Pullable(loose_mag, TRUE), "Spiker rejects a standard nail magazine");
+    self.nail_main.spiker = FALSE;
+    PistolTestForceCatchMag(loose_mag, TRUE);
+    PistolAssert(self.nail_mag == loose_mag && loose_mag.owner == self.nail_main && loose_mag.nail_rounds == 13,
+        "force catch holds a standard nail magazine with the original ammo");
+    self.nail_mag = world;
+    remove(loose_mag);
+
+    self.weapon = IT_NO_WEAPON;
+    self.weapon2 = IT_NAILGUN;
+    self.nail_off = self.nail_main;
+    self.nail_main = world;
+    self.nail_off.spiker = TRUE;
+    loose_mag = spawn();
+    setmodel(loose_mag, "progs/spikermag.mdl");
+    loose_mag.spiker = TRUE;
+    MVR_DropNailMag(loose_mag, '0 0 0', '0 0 0');
+    PistolTestForceCatchMag(loose_mag, FALSE);
+    PistolAssert(self.nail_mag == loose_mag && loose_mag.owner == self.nail_off && !loose_mag.nail_rounds,
+        "force catch can recover an empty Spiker magazine with the right hand");
 
     self.movetype = MOVETYPE_NONE;
     self = saved;

@@ -133,31 +133,45 @@ void(float dmgtype = 0) ApplyMultiDamage =
 	multi_ent = world;
 }
 
-// Shot traces hit the monster's collision hull. Upright heads occupy its
-// upper band. The hound carries its head lower and forward of its shoulders.
+// Direct hits report a point on the collision hull. Use the monster's
+// facing for low, forward-facing heads and its hull height for upright heads.
 float(entity attacker, entity target, vector impact) MVR_HeadshotMultiplier =
 {
-    if (attacker.classname != "player" || target.health <= 0)
+    if (attacker.classname != "player" || target.health <= 0 ||
+        !(target.flags & FL_MONSTER))
         return 1;
 
     vector offset = impact - target.origin;
+    vector facing = SinCos(target.angles_y);
+    float forward = offset_x * facing_y + offset_y * facing_x;
+    float side = fabs(offset_y * facing_y - offset_x * facing_x);
+    float width = target.maxs_x;
+    float height = target.maxs_z - target.mins_z;
+    if (height <= 0 || width <= 0)
+        return 1;
+
+    float level = (offset_z - target.mins_z) / height;
     switch (target.classname)
     {
-    case "monster_army":
-    case "monster_enforcer":
-    case "monster_ogre":
-    case "monster_knight":
-    case "monster_hell_knight":
-        if (offset_z >= target.maxs_z - 14)
-            return 2;
-        break;
+    case "monster_amalgam":
+    case "monster_spawn":
+    case "monster_tarbaby":
+        return 1;
     case "monster_dog":
-        vector facing = SinCos(target.angles_y);
-        float forward = offset_x * facing_y + offset_y * facing_x;
-        float side = offset_y * facing_y - offset_x * facing_x;
-        if (forward >= 12 && fabs(side) <= 14 && offset_z >= 0)
-            return 2;
+    case "monster_demon1":
+        if (forward >= width * 0.375 && side <= width * 0.55 && offset_z >= 0)
+            return 2.5;
         break;
+    case "monster_fish":
+    case "monster_shalrath":
+    case "monster_sploder":
+        if (forward >= width * 0.45 && side <= width * 0.65 &&
+            level >= 0.30 && level <= 0.88)
+            return 2.5;
+        break;
+    default:
+        if (level >= 0.78 && side <= width * 0.65)
+            return 2.5;
     }
     return 1;
 }

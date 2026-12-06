@@ -20,6 +20,15 @@
 
 float() weaponanim_rebarcannon =
 {
+	float tracked = self.vrbits0 & MVR_TRACKED;
+	if (tracked) {
+		if (self.rebar_pull) return FALSE;
+		if (!self.rebar_live) {
+			MVR_DryFire(!self.attackhold);
+			return FALSE;
+		}
+	}
+
 	if (self.attack_finished > time)
 		return FALSE;
 
@@ -29,8 +38,7 @@ float() weaponanim_rebarcannon =
 		return FALSE;
 	}
 
-	if (self.vrbits0 & MVR_TRACKED) {
-		if (!self.rebar_live || self.rebar_pull) return FALSE;
+	if (tracked) {
 		self.rebar_live = 0;
         self.rebar_recoil_end = time + .30;
         MVR_RebarPose(0);

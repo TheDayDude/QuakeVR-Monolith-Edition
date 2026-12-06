@@ -1,7 +1,7 @@
 // vr_gadget.hpp -- the wrist gadget (vr_hud_mode 1): a device strapped over the back of the off
 // hand's forearm (progs/vrgadget.mdl, from Misc/quakevr/make_gadget.py) whose screen shows the
 // HUD: the player's face, health and armour, ammo, keys, powerups and sigils, the level, kills
-// and secrets. Raise the wrist and turn it to read it, like a watch. Its screen is a small
+// and secrets. The HUD wakes when the wearer looks at its face. Its screen is a small
 // CRT (vr_gadget_crt) in the player's colour with near-white values that glows (vr_screen_glow) and casts a light in its colour the
 // way it faces (vr_gadget_light), and the console's messages float over it in a small log facing
 // the player (vr_notify_wrist), rather than at the edge of the view; the game's messages (a key
@@ -24,6 +24,7 @@ struct Pose
     glm::vec3 origin{0.f};
     glm::mat3 axes{1.f}; // the screen's right, up and out
     float scale{1.f};    // world units per model unit
+    bool lookedAt{false}; // headset forward points at the face
 };
 
 // Whether the HUD is the gadget's (vr_hud_mode 1, in the headset, in game).

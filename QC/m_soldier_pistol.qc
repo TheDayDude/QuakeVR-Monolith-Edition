@@ -344,7 +344,16 @@ float() pistolarmy_checkgib =
 
 void() pistolarmy_die =
 {
-	DropEnemyWeapon("mvr_loose_pistol", SetupPistolPickup);
+	if (!self.knight_dropped)
+	{
+		self.knight_dropped = TRUE;
+		entity pistol = spawn();
+		pistol.weapon = IT_SHOTGUN;
+		pistol.weaponmodel = MVR_HolsterModel(IT_SHOTGUN, FALSE);
+		pistol.mvr_pistol_load_saved = TRUE;
+		pistol.angles = '0 0 90';
+		MVR_PutWeaponDown(pistol, self.origin + '0 0 8');
+	}
 // check for gib
 	if (pistolarmy_checkgib())
 		return;
@@ -446,7 +455,6 @@ void() monster_army_pistol =
 		return;
 	}
 	precache_model ("progs/soldier_pistol_qbj.mdl");
-	precache_model ("progs/g_pistol.mdl");
 	precache_model ("progs/gibs/gibhead_grunt_p.mdl");
 	
 	self.invokedmodel = "progs/fx/invoked_soldier_p.mdl";

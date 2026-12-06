@@ -42,7 +42,11 @@ foreach ($pattern in "vrbody.mdl","vrbody.md5*","rover_vr_*.tga","hand.mdl","han
     Copy-Item "$repo/mvr/progs/$pattern" "$Destination/mvr/progs" -Force
 }
 Copy-Item "$repo/mvr/progs/legholster.mdl","$repo/mvr/progs/legholster.mdl_0_norm.png" "$Destination/mvr/progs" -Force
+Copy-Item "$repo/mvr/progs/vrgadget*.mdl","$repo/mvr/progs/vrgadget*.mdl_0_norm.png" "$Destination/mvr/progs" -Force
 python "$repo/Misc/monolith_weapon_scale.py" "$Destination/mvr/progs"
 if ($LASTEXITCODE) { throw "Weapon scale calibration failed" }
 New-Item -ItemType Directory -Force "$Destination/mvr/sound/vr" | Out-Null
-Copy-Item "$repo/mvr/sound/vr/bolt_pull.wav","$repo/mvr/sound/vr/bolt_release.wav" "$Destination/mvr/sound/vr" -Force
+Copy-Item "$repo/mvr/sound/vr/bolt_pull.wav","$repo/mvr/sound/vr/bolt_release.wav","$repo/mvr/sound/vr/reload_mag_in.wav" "$Destination/mvr/sound/vr" -Force
+New-Item -ItemType Directory -Force "$Destination/mvr/sound/vr/phys" | Out-Null
+Copy-Item "$repo/mvr/sound/vr/phys/grab_metal1.wav" "$Destination/mvr/sound/vr/phys" -Force
+Copy-Item "$repo/mvr/progs/trenchgun_mag.mdl","$repo/mvr/progs/plasmatrench_mag.mdl" "$Destination/mvr/progs" -Force

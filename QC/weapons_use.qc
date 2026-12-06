@@ -60,8 +60,11 @@ void() W_Precache =
 	precache_model ("progs/pistol_mag.mdl");
     precache_model("progs/v_mvrpistol.mdl");
     precache_model("progs/mvr_pistol_round.mdl");
+    precache_model("progs/mvr_pistol_casing.mdl");
     precache_sound("vr/bolt_pull.wav");
     precache_sound("vr/bolt_release.wav");
+    precache_sound("vr/phys/grab_metal1.wav");
+    precache_sound("vr/reload_mag_in.wav");
     precache_model("progs/v_mvrmace.mdl");
     precache_model("progs/v_mvrsword.mdl");
 	precache_model("progs/v_mvrgren.mdl");
@@ -76,6 +79,8 @@ void() W_Precache =
 	precache_model("progs/v_mvrrebar.mdl");
 	precache_model("progs/mvr_rebarbundle.mdl");
 	precache_model("progs/mvr_nailmag.mdl");
+    precache_model("progs/trenchgun_mag.mdl");
+    precache_model("progs/plasmatrench_mag.mdl");
 	precache_model ("progs/tracer_long_yellow.mdl");
 	precache_sound ("pistol/deadlock_reload.wav");
 	precache_sound ("pistol/pistol_shoot.wav");
@@ -148,6 +153,7 @@ void() W_Precache =
 	
 	//=============================================================================================
 											// 7 MissileL	
+	precache_model ("progs/mvr_quadround.mdl");
 	precache_model ("progs/proj_missile.mdl");	
 	precache_sound ("mmml/fire1.wav");
 	precache_sound ("mmml/fire2.wav");
@@ -584,7 +590,7 @@ float(float weap, entity cl) W_CheckWeapon =
 	    MVR_WeaponStoredFor(cl, weap)) return WEAPONSTAT_NOWEAPON;
 
 	//if (has_gorgon(cl) && weap == IT_AXE) return WEAPONSTAT_AVAILABLE;
-	if (has_berserk(cl) && weap == IT_AXE) return WEAPONSTAT_AVAILABLE;
+	if (!(cl.vrbits0 & MVR_TRACKED) && has_berserk(cl) && weap == IT_AXE) return WEAPONSTAT_AVAILABLE;
 	
 	if (weap == IT_NO_WEAPON) return WEAPONSTAT_AVAILABLE;
 
@@ -610,6 +616,11 @@ float(float weap, entity cl) W_CheckWeapon =
 void() W_ResetWeaponState = 
 {
 	W_ChangeWeapon(self.weapon, FALSE);
+}
+
+void(float pressed) MVR_DryFire =
+{
+	if (pressed) sound(self, CHAN_AUTO, "pistol/gun_click.wav", 0.6, ATTN_NORM);
 }
 
 void() W_Attack =
@@ -669,7 +680,7 @@ float(float weap, float forcereset = FALSE) W_ChangeWeapon =
 		
 	else 	self.currentammo = 0;
 	
-	if (has_berserk(self) && weap == IT_AXE)
+	if (!(self.vrbits0 & MVR_TRACKED) && has_berserk(self) && weap == IT_AXE)
 		weapcl.model = "progs/v_berserk.mdl";
 	
 	self.weaponmodel = weapcl.model;

@@ -73,7 +73,7 @@ extern "C" const char *VR_GLSafeDescribe (void);                       // vr_gls
  *     exception filter (a stack overflow: a vectored handler, which still has the stack's reserve to run on);
  *   - the CRT's fatal errors, which end the process with a fast fail no filter sees: abort() (std::terminate, a failed
  *     assert), an invalid parameter to a CRT function, a pure virtual call;
- *   - an engine error (Sys_Error: its dialog, "Quake VR: Unleashed - Error"; a Host_Error that ends the game is one),
+ *   - an engine error (Sys_Error: its dialog, "Quake: Monolith VR - Error"; a Host_Error that ends the game is one),
  *     and a failed Zancle assert (vr_zancle.cpp).
  * The report is quakevr/crash/<date>_<time>.txt (what happened, the build, the map, the thread, its stack with function
  * names, files and lines from ironwail.pdb beside the exe, and every module loaded with its address: the offsets let
@@ -558,7 +558,7 @@ void appendHeader (const CrashRequest &req)
 	const EXCEPTION_RECORD *er = req.ep->ExceptionRecord;
 	SYSTEMTIME t;
 	GetLocalTime (&t);
-	appendf ("Quake VR: Unleashed crash report\n");
+	appendf ("Quake: Monolith VR crash report\n");
 	if (req.what)
 		appendf ("What: %s\n", req.what);
 	if (er->ExceptionCode != QVR_NO_EXCEPTION)
@@ -765,7 +765,7 @@ void showDialog (const CrashRequest &req)
 		what, reportPath, dumpPath);
 	if (!toWide (dialogText, wideText, 8192))
 		return;
-	MessageBoxW (NULL, wideText, req.dialogTitle ? req.dialogTitle : L"Quake VR: Unleashed - Crash",
+	MessageBoxW (NULL, wideText, req.dialogTitle ? req.dialogTitle : L"Quake: Monolith VR - Crash",
 		MB_OK | MB_ICONSTOP | MB_SETFOREGROUND | MB_TOPMOST);
 }
 
@@ -1043,7 +1043,7 @@ extern "C" __declspec(noinline) void VR_FatalError (const char *message)
 {
 	char what[1100];
 	snprintf (what, sizeof (what), "Sys_Error (not on the main thread): %s", message);
-	reportHere (what, QVR_CALLER, true, L"Quake VR: Unleashed - Error");
+	reportHere (what, QVR_CALLER, true, L"Quake: Monolith VR - Error");
 	TerminateProcess (GetCurrentProcess (), 1);
 }
 

@@ -131,9 +131,13 @@ enum Stat : int
     STAT_MVR_SLIDE_GRAB_OFF,
     STAT_MVR_SLIDE_TRAVEL_OFF,
     STAT_MVR_FLAK_LOADED, // live shells in the tube and chamber
+    STAT_MVR_HELD_MAG_MAIN, // entity number * heldMagCountRange + rounds, or 0 when empty-handed
+    STAT_MVR_HELD_MAG_OFF,
+    STAT_MVR_PISTOL_CHAMBER, // bit 0 main hand, bit 1 off hand
     STAT_QVR_END
 };
 
+inline constexpr int heldMagCountRange = 256;
 inline constexpr int numHolsters = 6;
 
 } // namespace qvr::protocol

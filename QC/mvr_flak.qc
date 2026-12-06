@@ -97,8 +97,11 @@ void() MVR_FlakFrame =
     // The four holders run along the stock. Match the displayed rack, including the lowered model offset.
     float axial_position = delta*v_forward;
     vector rack = v_forward*min(3.24, max(1.15, axial_position)) + v_right*0.97 + v_up*0.57;
-    float at_rack = axial_position < 4 && vlen(delta-rack) < 2.35;
+    // A hand can approach the upright shells from above or past either end.
+    float rack_distance = vlen(delta-rack);
     vector feed = 0.70*(v_forward*7 - v_up);
+    float feed_distance = vlen(delta-feed);
+    float at_rack = rack_distance < 4 && (feed_distance >= 2.8 || rack_distance < feed_distance);
     vector pump = 0.70*(v_forward*20.3 + v_up*2.3);
     // Two-hand aiming turns the gun as the support hand moves. Measure the
     // stroke by hand separation so that aiming cannot move the pump's home.
@@ -124,11 +127,11 @@ void() MVR_FlakFrame =
         setorigin(self.flak_held,self.offhandpos);
         float holding = self.flak_shell_pinch ? trigger : grasp;
         // Pinch shells out of the stock. Use Trigger to stow a shell carried with Grab.
-        float stow = self.flak_shell_pinch ? !trigger : trigger;
+        float stow = !holding || (!self.flak_shell_pinch && trigger);
         float consumed = TRUE;
         if (stow && at_rack && self.flak_rack < 4) {
             self.flak_rack++;
-        } else if (holding && !at_rack && vlen(delta-feed) < 2.8 && self.flak_tube + (self.flak_chamber == 1) < 8) {
+        } else if (holding && !at_rack && feed_distance < 2.8 && self.flak_tube + (self.flak_chamber == 1) < 8) {
             self.flak_tube++;
         } else if (!holding && self.offhand_hotspot == 12) {
             self.ammo_shells++;

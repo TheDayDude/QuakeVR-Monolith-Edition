@@ -1,29 +1,5 @@
 #include "vr_alloccount.h"
-// vr_menubrand.cpp -- the menus in Quake VR's colours:
-//
-// - The banner: Quake VR: Unleashed's vertical logo (quakevr/gfx/vr/menu_banner.png, made by
-//   Misc/quakevr/make_menu_banner.py) where Quake's vertical plaque (gfx/qplaque.lmp) was, as tall (144 menu pixels
-//   from its top), centred a little left of the plaque's column so that the main menu's cursor stays clear of it
-//   (menu.c, M_DrawPlaque). With the VR menu style the plaque is left out (the panel's rows reach its column), so the
-//   banner stands in the column under the corner's buttons instead, on every menu, the same size on all. The image is mipmapped and filtered smoothly, and only its
-//   opaque rectangle is drawn (the image found from its alpha). Without the image: Quake's plaque, as before.
-// - The version label (vr_menu_version): "Quake VR: Unleashed - v0.9" over "by Vittorio Romeo" over a "Support on
-//   Ko-fi" link (Ko-fi's cup before it), small, right-aligned in a box like the status box's (as far from the corner,
-//   its lines as far inside it) in the canvas's bottom right corner of every menu (VR and flat), the version from the
-//   repository's VERSION file (VR_Version: MAJOR.MINOR while PATCH is 0, else the whole), a dev build's "-dev" fainter.
-//   Drawn before the page (what opens over it hides it), and only where nothing the menu draws reaches under it
-//   (qvr::menu::contentRightBelow) nor the status box comes down to it. The link lights up under the laser or the
-//   desktop mouse; a press (trigger, click) opens https://ko-fi.com/vittorioromeovee in the desktop's browser
-//   (SDL_OpenURL) once, and the link says so for a few seconds (vr_menu_link_dryrun: only printed).
-// - The update notice (vr_update.cpp: the release feed names a newer version; vr_update_check): "Update available:
-//   Quake VR: Unleashed X.Y.Z" in a box of its own just above the version box (right-aligned with it), a link like
-//   Ko-fi's (lit under the laser or the mouse; a press opens the release's page once, the same feedback, repeat guard
-//   and dry run). Drawn with the version box only, and only where the menu leaves room for it there too.
-// - The colours (vr_menu_recolor): while the menus draw, the gui shader turns their browns, tans, oranges and
-//   yellows towards a blood red (gl_shaders.h, MenuRecolor; gl_draw.c, Draw_SetMenuRecolor), a true hue change in
-//   Oklab: the lightness kept, the chroma kept but for vr_menu_recolor_saturation, greys, blues and greens left
-//   alone. Only what M_Draw draws: not the game, the HUD or the console under the menu; and not the banner, which
-//   is red already.
+// Menu branding, version and update links, and menu palette.
 
 #include "vr_color.hpp"
 #include "vr_cvars.hpp"
@@ -55,7 +31,7 @@ extern "C" float m_mousex, m_mousey; // menu.c: the menus' mouse, in menu coordi
 namespace
 {
 
-constexpr const char* bannerImage = "gfx/vr/menu_banner"; // png, tga or jpg
+constexpr const char* bannerImage = "gfx/vr/monolith_banner"; // png, tga or jpg
 constexpr float plaqueHeight = 144.f;                     // gfx/qplaque.lmp's height (menu pixels)
 constexpr float plaqueCentre = 14.f;     // the banner's middle from the plaque's left (its column 32 wide: 16 would put
                                          // a 48 wide banner's right edge on the main menu's cursor, at x 54)
@@ -65,7 +41,7 @@ constexpr float columnGap = 8.f;         // under the buttons, and above the pan
 constexpr float columnMinHeight = 40.f;  // the least banner worth drawing there (true pixels)
 constexpr float flatGap = 8.f;           // a flat screen's banner: at least this clear left of the menu's text (menu x)
 
-// An image drawn in the menus: the banner, and Ko-fi's logo (the version box's link).
+// An image drawn in the menus: the project banner.
 struct Banner
 {
     const char* path;             // png, tga or jpg
@@ -75,7 +51,6 @@ struct Banner
 };
 
 Banner banner{bannerImage};
-Banner kofiLogo{"gfx/vr/kofi_symbol"}; // Ko-fi's cup, unaltered (Ko-fi's brand assets; the installer's Assets/kofi_symbol.png)
 
 // Where the banner was last drawn (menu x and y; nothing: x1 < x0), for menu_vr pos.
 struct BannerPlace
@@ -254,11 +229,10 @@ extern "C" void VR_MenuDrawBannerColumn()
 namespace
 {
 
-constexpr const char* versionTitle = "Quake VR: Unleashed - ";
-constexpr const char* versionAuthor = "by Vittorio Romeo";
+constexpr const char* versionTitle = "Quake: Monolith VR - ";
 constexpr const char* versionDevMark = "-dev";
-constexpr const char* linkText = "Support on Ko-fi";
-constexpr const char* linkUrl = "https://ko-fi.com/vittorioromeovee";
+constexpr const char* linkText = "Project on GitHub";
+constexpr const char* linkUrl = "https://github.com/TheDayDude/QuakeVR-Monolith-Edition";
 constexpr float versionCorner = 4.f; // the box from the canvas's right and bottom edges (true pixels; the status box's)
 constexpr float versionPad = 4.f;    // its lines from its edges (true pixels; the status box's: vr_menuui.cpp, StatusMetrics)
 constexpr float versionGap = 8.f;    // clear of what the menu draws beside it (menu x) and of the status box (true pixels)
@@ -286,7 +260,7 @@ VersionLabel versionLabel;
 
 // The update notice as last placed (vr_update.cpp says whether there is one): a link of its own.
 constexpr const char* noticePrefix = "Update available: ";
-constexpr const char* noticeName = "Quake VR: Unleashed v";
+constexpr const char* noticeName = "Quake: Monolith VR v";
 constexpr float noticeGap = 3.f; // its box above the version box (true pixels)
 struct UpdateNotice
 {
@@ -338,7 +312,7 @@ float drawSmall(float x, float ym, float size, const char* text, bool white = fa
     return x;
 }
 
-// What the link says: "Support on Ko-fi", or for a while after a press, where the page opened (the headset's
+// What the link says: "Project on GitHub", or for a while after a press, where the page opened (the headset's
 // player does not see the desktop's browser).
 [[nodiscard]] const char* linkShown()
 {
@@ -351,17 +325,16 @@ float drawSmall(float x, float ym, float size, const char* text, bool white = fa
 
 // Where the box goes (menu x and y), from the menu canvas's transform (as the menus lay out, whether or not it is the
 // one set): versionCorner from the canvas's right and bottom edges, its lines versionPad inside it, right-aligned:
-// the title, the author, and a little lower the link (Ko-fi's cup and its text).
+// the version title and project link.
 struct VersionBox
 {
     float x0, x1, y0, y1;     // the box
     float right, bottom;      // the canvas's corner
     float size, step, k;
     float textRight;          // the lines' right end
-    float titleY, authorY, linkY; // the rows' middles
+    float titleY, linkY; // the rows' middles
     float linkHalf;           // the link's row: half its height, its highlight's (true pixels)
-    float iconHeight;         // Ko-fi's cup (true pixels)
-    float titleWidth, authorWidth;
+    float titleWidth;
     bool dev;
 };
 [[nodiscard]] VersionBox versionBox(char* title, size_t titleSize)
@@ -380,31 +353,27 @@ struct VersionBox
     b.k = za::fmax(1.f, -t.scale[1] * vid.guiheight / (t.scale[0] * vid.guiwidth)); // (as glyphStretch)
     const float linkGap = headset ? 3.f : 2.f; // the link's row a little apart from the lines above it (true pixels)
     b.linkHalf = b.size * 0.5f + 2.f;
-    b.iconHeight = b.size + 3.f; // (within the highlight)
     char version[40];
     versionShown(version, sizeof(version));
     b.dev = VR_VersionIsDev() != 0;
     q_snprintf(title, titleSize, "%s%s", versionTitle, version);
     b.titleWidth = b.size * static_cast<float>(strlen(title) + (b.dev ? strlen(versionDevMark) : 0));
-    b.authorWidth = b.size * static_cast<float>(strlen(versionAuthor));
     // (The link as wide as its longest text, so that a press does not change the box.)
-    const float iconWidth = b.iconHeight * 1.25f + b.size * 0.5f;
-    const float linkWidth = iconWidth + b.size * static_cast<float>(strlen("Opened on your desktop"));
+    const float linkWidth = b.size * static_cast<float>(strlen("Opened on your desktop"));
     b.x1 = right - versionCorner;
     b.textRight = b.x1 - versionPad;
-    b.x0 = b.textRight - za::fmax(za::fmax(b.titleWidth, b.authorWidth), linkWidth) - versionPad;
+    b.x0 = b.textRight - za::fmax(b.titleWidth, linkWidth) - versionPad;
     b.y1 = bottom - versionCorner / b.k;
-    const float height = versionPad + 2.f * b.step + linkGap + b.size + versionPad; // true pixels
+    const float height = versionPad + b.step + linkGap + b.size + versionPad; // true pixels
     b.y0 = b.y1 - height / b.k;
     b.titleY = b.y0 + (versionPad + b.size * 0.5f) / b.k;
-    b.authorY = b.y0 + (versionPad + b.step + b.size * 0.5f) / b.k;
-    b.linkY = b.y0 + (versionPad + 2.f * b.step + linkGap + b.size * 0.5f) / b.k;
+    b.linkY = b.y0 + (versionPad + b.step + linkGap + b.size * 0.5f) / b.k;
     return b;
 }
 
 // The update notice's box: versionPad inside it, noticeGap above the version box, right-aligned with it and as wide as
 // its text needs (as wide as its feedback's at least, so that a press does not change it), no narrower than the version
-// box. One row ("Update available: Quake VR: Unleashed X.Y.Z"), or where the menu reaches under that, two ("Update
+// box. One row ("Update available: Quake: Monolith VR X.Y.Z"), or where the menu reaches under that, two ("Update
 // available:" over the release's name), as narrow as the version box.
 struct NoticeBox
 {
@@ -529,7 +498,7 @@ bool qvr::menuui::versionLinkPress()
     {
         return false;
     }
-    // The update notice's link, or Ko-fi's.
+    // The update notice's link, or the project link.
     const qvr::update::Notice* notice = qvr::update::notice();
     const bool update = notice && noticeAt(m_mousex, m_mousey);
     double& pressed = update ? updateNotice.pressed : versionLabel.pressed;
@@ -593,7 +562,7 @@ void drawUpdateNotice(const VersionBox& b)
     n.lyc = nb.yc;
     n.hot = noticeAt(m_mousex, m_mousey) && qvr::menuui::pointerOn(true);
 
-    // A box like the version box's; lit as the Ko-fi link under the laser or the mouse (all of it: it is one link).
+    // A box like the version box's; lit as the project link under the laser or the mouse (all of it: it is one link).
     const qvr::menupaint::Painter p;
     namespace colors = qvr::menupaint::colors;
     const float half = (nb.y1 - nb.y0) * k * 0.5f;
@@ -694,9 +663,6 @@ extern "C" void VR_MenuDrawVersion()
         drawSmall(devX, b.titleY, size, versionDevMark);
         GL_PopCanvasColor();
     }
-    pushFaded(0.6f);
-    drawSmall(b.textRight - b.authorWidth, b.authorY, size, versionAuthor);
-    GL_PopCanvasColor();
 
     // The link: lit as the corner's buttons under the laser or the mouse, white for a while once pressed.
     const bool pressed = realtime - v.pressed < linkFeedback;
@@ -708,12 +674,6 @@ extern "C" void VR_MenuDrawVersion()
     const char* text = linkShown();
     const float textX = b.textRight - size * static_cast<float>(strlen(text));
     drawSmall(textX, b.linkY, size, text, v.hot || pressed);
-    if(qpic_t* pic = imagePic(kofiLogo))
-    {
-        const float height = b.iconHeight;
-        const float width = height * imageAspect(kofiLogo);
-        drawImage(kofiLogo, pic, textX - size * 0.5f - width, b.linkY - height * 0.5f / k, width, height);
-    }
 
     drawUpdateNotice(b);
 }

@@ -818,6 +818,24 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     statsf[STAT_MVR_SLIDE_GRAB_OFF] = offWeapon ? fieldFloatOr(offWeapon, f.mvr_slide_grab, 0.f) : 0.f;
     statsf[STAT_MVR_SLIDE_TRAVEL_OFF] = offWeapon ? fieldFloatOr(offWeapon, f.mvr_slide_travel, 0.f) : 0.f;
 
+    // Match MVR_PistolHasRound in QC for each held pistol.
+    const auto pistolHasRound = [&](edict_t* gun) {
+        constexpr float needsSlide = 2.f;
+        return gun && fieldFloatOr(gun, f.mvr_pistol_phase, 0.f) != needsSlide &&
+               fieldFloatOr(gun, f.pistol_ammo_count, 0.f) > 0.f;
+    };
+    statsi[STAT_MVR_PISTOL_CHAMBER] = (pistolHasRound(ent) ? 1 : 0) | (pistolHasRound(offWeapon) ? 2 : 0);
+
+    // The Spiker stores its bolt latch on the individual held gun.
+    for(int hand : {HAND_MAIN, HAND_OFF})
+    {
+        edict_t* gun = entityField(ent, hand == HAND_MAIN ? f.nail_main : f.nail_off);
+        if(gun && !gun->free && fieldFloatOr(gun, f.spiker, 0.f) && fieldFloatOr(gun, f.nail_pull, 0.f))
+        {
+            statsf[hand == HAND_MAIN ? STAT_MVR_SLIDE_GRAB : STAT_MVR_SLIDE_GRAB_OFF] = 2.f;
+        }
+    }
+
     const auto forcegrab = [&](int targetOfs, int lockedOfs, int pulledOfs, float hand) {
         if(edict_t* p = entityField(ent, pulledOfs); p && !p->free && fieldFloatOr(p, f.fg_state, 0.f) == 1.f &&
                                                       entityField(p, f.fg_player) == ent &&
@@ -845,6 +863,41 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     if(!statsi[grenadeHand])
     {
         statsi[grenadeHand] = carried(f.gren_held);
+    }
+
+    const int pistolMagHand = fieldFloatOr(ent, f.mvr_mag_off, 0.f) != 0.f ? STAT_QVR_CARRYMAIN : STAT_QVR_CARRYOFF;
+    if(!statsi[pistolMagHand])
+    {
+        statsi[pistolMagHand] = carried(f.mvr_mag);
+    }
+
+    // These references belong to the player only while a magazine is in hand.
+    const auto magazineStat = [&](edict_t* mag, int roundsField) {
+        if(!mag || mag->free || !mag->v.modelindex || roundsField < 0)
+        {
+            return 0;
+        }
+        const int rounds = static_cast<int>(fieldFloatOr(mag, roundsField, 0.f));
+        return NUM_FOR_EDICT(mag) * heldMagCountRange + CLAMP(0, rounds, heldMagCountRange - 1);
+    };
+    statsi[STAT_MVR_HELD_MAG_MAIN] = magazineStat(entityField(ent, f.knight_mag[0]), f.count);
+    statsi[STAT_MVR_HELD_MAG_OFF] = magazineStat(entityField(ent, f.knight_mag[1]), f.count);
+    if(edict_t* mag = entityField(ent, f.nail_mag); mag && !mag->free)
+    {
+        // The nail magazine is held by the hand opposite the gun that owns it.
+        edict_t* const owner = mag->v.owner ? PROG_TO_EDICT(mag->v.owner) : nullptr;
+        if(owner && owner == entityField(ent, f.nail_main))
+        {
+            statsi[STAT_MVR_HELD_MAG_OFF] = magazineStat(mag, f.nail_rounds);
+        }
+        else if(owner && owner == entityField(ent, f.nail_off))
+        {
+            statsi[STAT_MVR_HELD_MAG_MAIN] = magazineStat(mag, f.nail_rounds);
+        }
+    }
+    if(const int mag = magazineStat(entityField(ent, f.mvr_mag), f.count))
+    {
+        statsi[pistolMagHand == STAT_QVR_CARRYMAIN ? STAT_MVR_HELD_MAG_MAIN : STAT_MVR_HELD_MAG_OFF] = mag;
     }
 
     for(int i = 0; i < numHolsters; i++)

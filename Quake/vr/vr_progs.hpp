@@ -21,6 +21,10 @@ struct FieldOffsets
 #define QVR_FIELD(name) int name{-1};
 #include "vr_fields.inc"
 #undef QVR_FIELD
+    int count{-1};
+    int nail_mag{-1};
+    int nail_rounds{-1};
+    int knight_mag[2]{-1, -1};
 };
 
 // The melee history's fields (QC vr_melee.qc: a hand's blow keeps its last poses in a ring; the melee builtins read it):

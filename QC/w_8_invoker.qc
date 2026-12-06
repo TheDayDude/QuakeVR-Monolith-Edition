@@ -24,7 +24,11 @@
 void() MVR_InvokerFrame =
 {
     if (!self.invoker_phase) {
-        if (!self.button0 || self.attackpressed || self.ammo_cells < 1) return;
+        if (!self.button0 || self.attackpressed) return;
+        if (self.ammo_cells < 1) {
+            MVR_DryFire(TRUE);
+            return;
+        }
         self.think = SUB_Null;
         self.invoker_phase = 1;
         self.invoker_start = time;

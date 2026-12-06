@@ -1547,6 +1547,17 @@ void holdFrame(int h, const hands::State& s, int bothEnt)
         hd.model = e.model;
         hd.placed = true;
     }
+    else if(!strcmp(e.model->name, "progs/pistol_mag.mdl"))
+    {
+        // Keep the magazine centered on the latest hand pose while using the QC spring's rotation.
+        if(!serverInHand(hd.ent, h, e.model, hd.pos, hd.rot))
+        {
+            hd.rot = glm::transpose(hand) * held::axesFromAngles(e.angles, brush);
+        }
+        hd.pos = glm::vec3{0.f};
+        hd.model = e.model;
+        hd.placed = true;
+    }
     else if(!hd.placed || cl.time - hd.since < placeTime)
     {
         if(!hd.placed)
@@ -1660,7 +1671,8 @@ void meetFrame(const hands::State& s)
         // under the receiver or the well (the box is the whole gun's, down to its grip).
         const auto isRound = [](const Held& hd) {
             const qmodel_t* m = hd.drawn && hd.ent > 0 ? cl_entities[hd.ent].model : nullptr;
-            return m && (modelmeta::has(m, modelmeta::Trait::LiveShell) || modelmeta::has(m, modelmeta::Trait::Magazine) ||
+            return m && (!strcmp(m->name, "progs/pistol_mag.mdl") ||
+                         modelmeta::has(m, modelmeta::Trait::LiveShell) || modelmeta::has(m, modelmeta::Trait::Magazine) ||
                          modelmeta::has(m, modelmeta::Trait::LiveRound) || modelmeta::isQuakeGrenade(m)); // (a pouch grenade: the launchers' round)
         };
         if(meet.weapon && (isRound(a) || isRound(b)))

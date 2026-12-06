@@ -23,6 +23,15 @@
 
 float() weaponanim_flakshotgun =
 {
+    float tracked = self.vrbits0 & MVR_TRACKED;
+    if (tracked) {
+        if (self.flak_stroke) return FALSE;
+        if (self.flak_chamber != 1) {
+            MVR_DryFire(!self.attackhold);
+            return FALSE;
+        }
+    }
+
 	if (self.attack_finished > time)
 		return FALSE;
 
@@ -32,9 +41,7 @@ float() weaponanim_flakshotgun =
 		return FALSE;
 	}
 
-	float tracked = !!(self.vrbits0 & MVR_TRACKED);
     if (tracked) {
-        if (self.flak_chamber != 1 || self.flak_stroke) return FALSE;
         self.flak_chamber = 2;
         self.currentammo = self.flak_tube;
     } else self.currentammo = self.ammo_shells = self.ammo_shells - 1;

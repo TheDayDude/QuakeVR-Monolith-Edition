@@ -1,8 +1,9 @@
-// Each drop grants one full reload. Reserves count shells, magazines, or rockets.
+// Reserve slot 1 counts Plasma Cell magazines. Slots 0 and 2 import old saves.
 const float WID_TRENCH = 103, WID_PLASMA = 104, WID_QUAD = 105;
 .float knight_owned, knight_reserve[3], knight_loaded[3], knight_ready[3];
 .float knight_stroke, knight_origin, knight_pressed, knight_next, knight_dropped, knight_active;
 .float knight_grip_ready, knight_manual_pump;
+.float knight_eject_down;
 .entity knight_part, knight_dot;
 .vector knight_target;
 float parm43, parm44, parm45, parm46, parm47, parm48, parm49;
@@ -36,9 +37,11 @@ void() KnightPackTouch =
                 MVR_EquipOffPickup(pack.weapon);
             else W_ChangeWeapon(pack.weapon,TRUE);
             self = pack;
-        } else other.knight_reserve[k] += k == 1 ? 1 : KnightCapacity(k);
-        sprint(other, k == 0 ? "Trenchgun + 8 trench shells\n" :
-               k == 1 ? "Plasma Trenchgun + 20-round magazine\n" : "Quad Launcher + 4 guided rockets\n");
+        } else if (!k) other.ammo_shells += 8;
+        else if (k == 1) other.knight_reserve[1]++;
+        else other.ammo_rockets += 4;
+        sprint(other, k == 0 ? "Trenchgun + 8 Flak shells\n" :
+               k == 1 ? "Plasma Trenchgun + 20-round Plasma Cell\n" : "Quad Launcher + 4 rockets\n");
         sound(other,CHAN_ITEM,"weapons/lock4.wav",1,ATTN_NORM);
     }
     if (pack.classname == "knight_backpack") remove(pack);
@@ -66,6 +69,17 @@ void(float id) KnightDrop =
     if (self.knight_dropped) return;
     self.knight_dropped = TRUE;
     entity pack = spawn();
+    if (id == WID_TRENCH) {
+        pack.weapon = id;
+        pack.weaponmodel = MVR_HolsterModel(id,FALSE);
+        pack.knight_loaded[0] = KnightCapacity(0);
+        pack.knight_ready[0] = 1;
+        pack.angles = '0 0 90';
+        MVR_PutWeaponDown(pack,self.origin+'0 0 8');
+        self.ammo_shells = 4;
+        DropEnemyAmmo(1);
+        return;
+    }
     pack.classname = "knight_backpack";
     pack.weapon = id;
     pack.movetype = MOVETYPE_TOSS;
@@ -83,14 +97,19 @@ void(float id) KnightDrop =
 void() KnightClearReload =
 {
     if (self.knight_part) {
-        if (self.knight_part.classname == "mvr_live_trench") {
+        if (self.knight_part.classname == "mvr_live_flak") {
             self.knight_part.movetype = MOVETYPE_BOUNCE;
             self.knight_part.solid = SOLID_TRIGGER;
             setorigin(self.knight_part, self.knight_part.origin);
-        } else remove(self.knight_part);
+        } else {
+            if (self.knight_part.classname == "mvr_held_plasma_cell")
+                self.knight_reserve[1] += self.knight_part.count/20;
+            if (self.knight_part.classname == "mvr_held_quad_rocket") self.ammo_rockets++;
+            remove(self.knight_part);
+        }
         self.knight_part = world;
     }
-    self.knight_stroke = self.knight_grip_ready = 0;
+    self.knight_bolt_pose = self.knight_stroke = self.knight_grip_ready = 0;
 }
 
 void() KnightClearHands =
@@ -112,9 +131,19 @@ void() KnightGuide =
 
 void() KnightFrame =
 {
+    // Import reserves from earlier saves.
+    if (self.knight_reserve[0] || self.knight_reserve[2]) {
+        self.ammo_shells += self.knight_reserve[0];
+        self.ammo_rockets += self.knight_reserve[2];
+        self.knight_reserve[0] = self.knight_reserve[2] = 0;
+    }
+    if (self.vrbits0 & MVR_TRACKED) { KnightMagHand(FALSE); KnightMagHand(TRUE); }
     float off_pressed = self.button3 && !self.knight_pressed;
     self.knight_pressed = self.button3;
     float vr = self.vrbits0 & MVR_TRACKED;
+    float eject = vr ? self.vrbits0 & (524288 | 1048576) : 0;
+    float eject_pressed = eject & ~self.knight_eject_down;
+    self.knight_eject_down = eject;
     float main = KnightWeapon(self.weapon);
     entity carried = self.mvr_offweapon;
     // The sign identifies the active hand so transfers reset the reload gesture.
@@ -128,69 +157,66 @@ void() KnightFrame =
     if (!active || self.health <= 0) return;
 
     float main_pressed = self.button0 && !self.attackpressed;
-    if (main) KnightHand(FALSE, self.weapon, main_pressed, off_pressed);
+    if (main) KnightHand(FALSE, self.weapon, main_pressed, off_pressed, eject_pressed & 1048576);
     if (vr && carried && KnightWeapon(carried.weapon))
-        KnightHand(TRUE, carried.weapon, off_pressed, main_pressed);
+        KnightHand(TRUE, carried.weapon, off_pressed, main_pressed, eject_pressed & 524288);
     if (self.knight_dot && self.weapon != WID_QUAD && self.weapon2 != WID_QUAD) {
         remove(self.knight_dot);
         self.knight_dot = world;
     }
 }
 
-float(float trigger, float pressed, float grasp, float grasp_pressed,
-      vector hand, vector support, vector action, float scale) KnightTrenchPump =
-{
-    float at_pump = grasp && vlen(support-action) < 4;
-    float needs_pump = self.knight_ready[0] == 2 ||
-        (!self.knight_ready[0] && self.knight_loaded[0]);
-    float axial_position = (support-hand)*v_forward;
+float(float grip,float trigger,float pressed,vector palm,vector hand,vector pump,float scale) KnightPump = {
+    float state = self.knight_ready[0];
+    float separation = vlen(palm-hand);
+    float near = vlen(palm-pump)<4;
     if (!self.knight_stroke) {
-        if (needs_pump && grasp && (at_pump || self.knight_grip_ready)) {
-            if (!self.knight_grip_ready) self.knight_origin = axial_position;
-            self.knight_stroke = 1;
-            self.knight_manual_pump = FALSE;
-        } else if (at_pump && trigger && (pressed || grasp_pressed)) {
-            self.knight_origin = axial_position;
-            self.knight_stroke = 1;
-            self.knight_manual_pump = TRUE;
-        } else {
-            self.knight_grip_ready = at_pump;
-            if (at_pump) self.knight_origin = axial_position;
+        if (!grip || (!near && !self.knight_grip_ready)) {
+            self.knight_grip_ready = FALSE;
             return FALSE;
         }
+        float needed = (state & 2) || (!(state & 1) && self.knight_loaded[0]>0);
+        if (!needed && !(trigger && pressed)) {
+            self.knight_origin = separation;
+            self.knight_grip_ready = TRUE;
+            return FALSE;
+        }
+        if (!self.knight_grip_ready) self.knight_origin = separation;
+        self.knight_manual_pump = !needed;
+        self.knight_stroke = 1;
     }
     self.knight_grip_ready = FALSE;
-    float travel = self.knight_origin - axial_position;
-    if (!grasp || (self.knight_manual_pump && !trigger) ||
-            vlen(support-action+travel*v_forward) > 6) {
-        self.knight_stroke = 0;
-    } else if (self.knight_stroke == 1 && travel >= 2.5*scale) {
+    float travel = self.knight_origin-separation;
+    vector delta = palm-pump;
+    if (!grip || (self.knight_manual_pump && !trigger) || vlen(delta-v_forward*(delta*v_forward))>5) {
+        self.knight_stroke = self.knight_bolt_pose = 0;
+        return FALSE;
+    }
+    self.knight_bolt_pose = min(4,max(0,floor(4*travel/(3*scale)+.5)));
+    if (self.knight_stroke == 1 && travel>=2.5*scale) {
         self.knight_stroke = 2;
-        if (self.knight_ready[0]) {
-            float live = self.knight_ready[0] == 1;
-            entity shell = MVR_LooseShell(hand+scale*(7*v_forward+5*v_up),65*v_up+40*v_right,live);
-            if (live) {
-                shell.classname = "mvr_live_trench";
-                self.knight_loaded[0]--;
-            }
+        if (state & 3) {
+            MVR_LooseShell(hand+scale*(7*v_forward+5*v_up),65*v_up+40*v_right,state & 1);
+            if (state & 1) self.knight_loaded[0]--;
         }
-        self.knight_ready[0] = 0;
-    } else if (self.knight_stroke == 2 && travel < .6*scale) {
-        self.knight_ready[0] = self.knight_loaded[0] > 0;
-        self.knight_stroke = 0;
-        self.knight_grip_ready = at_pump;
-        if (at_pump) self.knight_origin = axial_position;
+        self.knight_ready[0] &= 4;
+    } else if (self.knight_stroke == 2 && travel<.6*scale) {
+        self.knight_ready[0] = (state & 4) | (self.knight_loaded[0]>0);
+        self.knight_stroke = self.knight_bolt_pose = 0;
+        self.knight_grip_ready = TRUE;
+        self.knight_origin = separation;
         sound(self,CHAN_ITEM,"flak/pump_reload.wav",.7,ATTN_NORM);
     }
     return TRUE;
 }
 
-void(float off, float id, float fire, float pressed) KnightHand =
+void(float off, float id, float fire, float pressed, float eject_pressed) KnightHand =
 {
     float main = !off;
     float vr = self.vrbits0 & MVR_TRACKED;
     entity carried = self.mvr_offweapon;
     float k = id-WID_TRENCH;
+    if (!self.knight_loaded[k] && k != 2) self.knight_ready[k] &= 6;
     float helper = main ? self.button3 : self.button0;
     float helper_free = main ? (!carried && !self.nail_off) : (self.weapon == IT_NO_WEAPON);
     float helper_busy = self.vrbits0 & (main ? 131072 : 262144);
@@ -200,95 +226,57 @@ void(float off, float id, float fire, float pressed) KnightHand =
     float hotspot = main ? self.offhand_hotspot : self.mainhand_hotspot;
     vector support = main ? self.offhandpos : self.handpos;
     makevectors(vr ? (main ? self.handrot : self.offhandrot) : self.v_angle);
-    if (!k && !main) v_right = -v_right;
+    if (!main) v_right = -v_right;
     vector hand = vr ? (main ? self.handpos : self.offhandpos) : self.origin+self.view_ofs;
     float model_factor = vr ? (k == 2 ? 0.55 : k == 1 ? 0.65 : 0.70) : 1;
     vector feed = hand+model_factor*(v_forward*(k == 2 ? 18 : 5) + v_up*(k == 2 ? 10 : -1));
-    vector action = hand+model_factor*(v_forward*(k == 0 ? 16 : 5)+v_up*(k == 0 ? 0 : 5));
+    vector well = hand+model_factor*((k ? 7.35 : 6)*v_forward + (k ? 1.4 : 2.8)*v_up);
+    // The plasma model's side lug sits above the magwell and follows the mirrored weapon.
+    vector bolt = hand+model_factor*(5.6*v_forward+3.1*v_right+4.55*v_up)-1.3*v_up;
     vector barrel = hand+model_factor*(v_forward*(k == 2 ? 18 : k == 1 ? 26 : 30)+v_up*(k == 2 ? 10 : 5));
     traceline(hand,barrel,FALSE,self);
     vector muzzle = trace_endpos;
-    if (vr && helper_free && !helper_busy) {
+    if (eject_pressed && k != 2 && !(self.knight_ready[k] & 4)) {
+        entity mag = KnightUnseatMag(id);
+        mag.angles = main ? self.handrot : self.offhandrot;
+        KnightDropMag(mag,well,(main ? self.handvel : self.offhandvel)-30*v_up,
+            main ? self.handavel : self.offhandavel);
+    } else if (vr && helper_free && !helper_busy) {
         float pumping = FALSE;
-        if (!k && !self.knight_part) {
-            pumping = KnightTrenchPump(helper, pressed, grasp, grasp_pressed, hand, support, action, model_factor);
-            if (!pumping && grasp_pressed) {
-                self.knight_part = MVR_ClosestLooseRound(support,"mvr_live_trench");
-                if (self.knight_part) {
-                    self.knight_part.movetype = MOVETYPE_NONE;
-                    self.knight_part.solid = SOLID_NOT;
-                    self.knight_part.velocity = self.knight_part.avelocity = '0 0 0';
-                }
-            }
-        }
-        if (self.knight_part) {
-            self.knight_grip_ready = FALSE;
+        // The pump mutates reload state, and QuakeC can evaluate both sides of &&.
+        if (k == 0 && !self.knight_mag[main])
+            pumping = KnightPump(grasp,helper,pressed || grasp_pressed,
+                support,hand,hand+16*model_factor*v_forward,model_factor);
+        if (k != 2) {
+            if (!pumping) KnightMagazineReload(main,id,pressed,grasp_pressed,helper,hotspot,support,hand,well,bolt,model_factor);
+        } else if (self.knight_part) {
             setorigin(self.knight_part,support);
             self.knight_part.angles = main ? self.offhandrot : self.handrot;
-            if (self.knight_part.count && vlen(support-feed) > 4) self.knight_part.wait = 0;
-            if (self.knight_part.classname == "mvr_live_trench") {
-                if (!grasp && hotspot == 12) {
-                    self.knight_reserve[0]++;
-                    remove(self.knight_part);
-                    self.knight_part = world;
-                } else if (!grasp) KnightClearReload();
-                else if (vlen(support-feed) < 3 && self.knight_loaded[0] < KnightCapacity(0)) {
-                    self.knight_loaded[0]++;
-                    sound(self,CHAN_ITEM,"mmml/silo_load.wav",.65,ATTN_NORM);
-                    remove(self.knight_part);
-                    self.knight_part = world;
-                }
-            } else if (k == 1 && self.knight_part.count && !helper && hotspot == 12) {
-                self.knight_reserve[k] = (floor(self.knight_reserve[k]*20+.5)+self.knight_part.count)/20;
+            if (!(self.knight_part.button0 ? helper : grasp)) KnightClearReload();
+            else if (vlen(support-feed)<5 && self.knight_loaded[2]<4) {
+                self.knight_loaded[2]++;
+                sound(self,CHAN_ITEM,"mmml/silo_load.wav",.65,ATTN_NORM);
                 remove(self.knight_part);
                 self.knight_part = world;
-            } else if (!self.knight_part.wait && vlen(support-feed) < (k == 2 ? 5 : 3) &&
-                    self.knight_loaded[k] < KnightCapacity(k)) {
-                if (k == 1) {
-                    // Reserve is saved in magazine units. Keep the old magazine's rounds.
-                    float rounds = floor(self.knight_reserve[k]*20+.5);
-                    float supplied = self.knight_part.count ? self.knight_part.count : min(20,rounds);
-                    self.knight_reserve[k] = (rounds-(self.knight_part.count ? 0 : supplied)+self.knight_loaded[k])/20;
-                    self.knight_loaded[k] = supplied;
-                    self.knight_ready[k] = 0;
-                } else self.knight_reserve[k]--;
-                if (k != 1) self.knight_loaded[k]++;
-                sound(self,CHAN_ITEM,"mmml/silo_load.wav",.65,ATTN_NORM);
-                remove(self.knight_part); self.knight_part = world;
-            } else if (!helper) KnightClearReload();
-        } else if (k == 1 && pressed && self.knight_loaded[k] && vlen(support-feed) < 3) {
-            self.knight_part = spawn();
-            self.knight_part.count = self.knight_loaded[k];
-            self.knight_part.wait = 1;
-            self.knight_loaded[k] = self.knight_ready[k] = 0;
-            setmodel(self.knight_part,"progs/mvr_nailmag.mdl");
-            setorigin(self.knight_part,support);
-        } else if (!pumping && pressed && hotspot == 12 && self.knight_reserve[k] > 0) {
-            self.knight_part = spawn();
-            setmodel(self.knight_part,k == 2 ? "progs/proj_missile.mdl" : k == 1 ? "progs/mvr_nailmag.mdl" : "progs/mvr_flakshell.mdl");
-            setorigin(self.knight_part,support);
-        } else if (pressed && k == 1 && vlen(support-action) < 4) {
-            self.knight_origin = (support-hand)*v_forward;
-            self.knight_stroke = 1;
-        } else if (k == 1 && self.knight_stroke) {
-            float travel = self.knight_origin-(support-hand)*v_forward;
-            if (!helper || vlen(support-action+travel*v_forward)>6) self.knight_stroke = 0;
-            else if (self.knight_stroke == 1 && travel >= 2.5*model_factor) {
-                self.knight_stroke = 2;
-                self.knight_ready[k] = 0;
-            } else if (self.knight_stroke == 2 && travel < .6*model_factor) {
-                self.knight_ready[k] = self.knight_loaded[k] > 0;
-                self.knight_stroke = 0;
-                sound(self,CHAN_ITEM,"flak/pump_reload.wav",.7,ATTN_NORM);
             }
+        } else if ((grasp_pressed || pressed) && hotspot == 12 && self.ammo_rockets > 0) {
+            self.knight_part = spawn();
+            self.knight_part.classname = "mvr_held_quad_rocket";
+            self.knight_part.button0 = !grasp_pressed;
+            self.ammo_rockets--;
+            setmodel(self.knight_part,"progs/mvr_quadround.mdl");
+            setorigin(self.knight_part,support);
         }
     } else if (vr) KnightClearReload();
-    if (!vr && !self.knight_loaded[k] && self.knight_reserve[k] > 0) {
-        float units = k == 1 ? min(1,self.knight_reserve[k]) : min(KnightCapacity(k),self.knight_reserve[k]);
-        self.knight_reserve[k] -= units;
-        self.knight_loaded[k] = k == 1 ? floor(units*20+.5) : units;
+    if (!vr && !self.knight_loaded[k]) {
+        float reserve = !k ? self.ammo_shells : k == 1 ? floor(self.knight_reserve[1]*20+.5) : self.ammo_rockets;
+        float rounds = min(KnightCapacity(k),reserve);
+        if (!k) self.ammo_shells -= rounds;
+        else if (k == 1) self.knight_reserve[1] -= rounds/20;
+        else self.ammo_rockets -= rounds;
+        self.knight_loaded[k] = rounds;
     }
-    float pose = !k && self.knight_stroke == 2;
+    float pose = k == 2 ? 0 : ((self.knight_ready[k] & 4) ? 5 : 0) + self.knight_bolt_pose;
     if (main) self.weaponframe = pose;
     else self.weaponframe2 = carried.frame = pose;
     makevectors(vr ? (main ? self.shotrot : self.offshotrot) : self.v_angle);
@@ -304,21 +292,28 @@ void(float off, float id, float fire, float pressed) KnightHand =
     }
     if (main) self.currentammo = self.knight_loaded[k];
     float next = main ? self.knight_next : carried.attack_finished;
-    if (!fire || time < next || !self.knight_loaded[k] ||
-        (vr && k != 2 && self.knight_ready[k] != 1) || self.knight_stroke) return;
+    if (!fire || self.knight_stroke) return;
+    if (!self.knight_loaded[k] || (vr && k != 2 && !(self.knight_ready[k] & 1))) {
+        MVR_DryFire(vr);
+        return;
+    }
+    if (time < next) return;
     self.knight_loaded[k]--;
+    if (!k) self.knight_ready[0] = (self.knight_ready[0] & 4) | 2;
+    else if (k == 1) self.knight_ready[k] = (self.knight_ready[k] & 4) | (self.knight_loaded[k] > 0);
     if (main) {
         self.currentammo = self.knight_loaded[k];
         self.knight_next = time+(k == 1 ? .16 : .45);
     } else carried.attack_finished = time+(k == 1 ? .16 : .45);
     self.show_hostile = time+1;
     self.effects |= EF_MUZZLEFLASH;
+    if (vr) weaponfired(self,main);
     if (k == 0) {
         sound(self,CHAN_WEAPON,"weapons/sgun1.wav",1,ATTN_NORM);
         ClearMultiDamage();
         FireBulletsFrom(8,dir,'0.035 0.035 0',TRUE,muzzle);
         ApplyMultiDamage();
-        self.knight_ready[k] = 2;
+
     } else if (k == 1) {
         sound(self,CHAN_WEAPON,"enforcer/enfire.wav",1,ATTN_NORM);
         launch_laser(muzzle,dir*600);

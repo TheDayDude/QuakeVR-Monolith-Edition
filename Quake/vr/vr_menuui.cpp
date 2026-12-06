@@ -505,7 +505,7 @@ struct Toolbar
     bool bannerHovered{false}; // the spectator camera's switch under the laser
     bool obsHovered{false};    // OBS's row above it (vr_obs.cpp)
     bool recordingHovered{false}; // the Recording button (between them in the headset; on a flat screen, the mouse)
-    bool linkHovered{false};   // the version box's Ko-fi link under the laser
+    bool linkHovered{false};   // the version box's project link under the laser
     int focusMenu{m_none};
     glm::vec2 focusMouse{0.f}; // the laser's spot when they did: moving it on gives the selection back
 };
@@ -1037,7 +1037,7 @@ void update(const hands::State& s)
     }
     toolbar.recordingHovered = recordingHovered;
 
-    // And the version box's Ko-fi link (or the update notice above it).
+    // And the version box's project link (or the update notice above it).
     const bool linkHovered = on && hits[pointingHand].valid && versionLinkAt(m_mousex, m_mousey);
     if(linkHovered && !toolbar.linkHovered)
     {

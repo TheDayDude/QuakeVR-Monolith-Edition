@@ -37,6 +37,7 @@ void() MVR_MMMLMissile =
     MMML_FireSound();
     self.effects |= EF_MUZZLEFLASH;
     launch_spiralrocket(muzzle,v_forward,0);
+    weaponfired(self, self.mvr_using_offhand ? 0 : 1);
     self.mmml_remaining--;
     self.weaponframe = self.mmml_remaining;
     if (!self.mmml_remaining) {
