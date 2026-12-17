@@ -1940,6 +1940,45 @@ PlayerPostThink
 Called every frame after physics are run
 ================
 */
+// Low nibble selects the pouch model's contents and skin. Higher bits
+// give the rounds per visible item. The counter always uses reserve units.
+.float vr_pouch_kind, vr_pouch_count;
+
+void(float id) MVR_PouchForWeapon =
+{
+    if (id == IT_SHOTGUN) {
+        self.vr_pouch_kind = 2 + 16*10;
+        self.vr_pouch_count = cvar("mvr_limited_pistol_ammo") ? self.mvr_pistol_reserve : 32767;
+    } else if (id == IT_SUPER_SHOTGUN) {
+        self.vr_pouch_kind = 1;
+        self.vr_pouch_count = self.ammo_shells;
+    } else if (id == WID_TRENCH) {
+        self.vr_pouch_kind = 3 + 16*KnightCapacity(0);
+        self.vr_pouch_count = self.ammo_shells;
+    } else if (id == IT_NAILGUN || id == IT_SUPER_NAILGUN) {
+        self.vr_pouch_kind = id == IT_NAILGUN ? 2 + 16*30 : 3 + 16*60;
+        self.vr_pouch_count = self.ammo_nails;
+    } else if (id == WID_PLASMA) {
+        self.vr_pouch_kind = 12 + 16*KnightCapacity(1);
+        self.vr_pouch_count = floor(self.knight_reserve[1]*20 + 0.5);
+    } else if (id == IT_LIGHTNING) {
+        self.vr_pouch_kind = 4;
+        self.vr_pouch_count = self.ammo_cells;
+    } else if (id == IT_GRENADE_LAUNCHER || id == IT_ROCKET_LAUNCHER || id == WID_QUAD) {
+        self.vr_pouch_kind = id == IT_GRENADE_LAUNCHER ? 6 : 5 + 16*4;
+        self.vr_pouch_count = self.ammo_rockets;
+    }
+}
+
+void() MVR_UpdatePouch =
+{
+    self.vr_pouch_kind = self.vr_pouch_count = 0;
+    if (!(self.vrbits0 & MVR_TRACKED) || self.health <= 0) return;
+    MVR_PouchForWeapon(self.weapon);
+    if (!self.vr_pouch_kind)
+        MVR_PouchForWeapon(self.nail_off ? IT_NAILGUN : (self.mvr_offweapon ? self.mvr_offweapon.weapon : self.weapon2));
+}
+
 void() PlayerPostThink =
 {
 	checkClientInWaterBrush();
@@ -1984,6 +2023,8 @@ void() PlayerPostThink =
 	if (self.mvr_fg_rearm[0]) self.button0 = 0;
 	if (self.mvr_fg_rearm[1]) self.button3 = 0;
 	W_WeaponFrame ();
+	MVR_LoadHoverFeedback();
+	MVR_UpdatePouch();
 	self.button0 = mainTrigger;
 	self.button3 = offTrigger;
 	// do health stuff

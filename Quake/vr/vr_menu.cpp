@@ -8095,7 +8095,7 @@ za::Vector<Item> pageMain()
 
         header("Weapons"),
         cycle("Weapon Grip", vr_weapon_grip_mode, {{0.f, "Hold"}, {1.f, "Sticky"}})
-            .help("Hold: keep the grip pressed to hold a weapon. Sticky: a press takes it, another lets it go."),
+            .help("Sticky: press once to grab and again to release. Each hand works independently. Hold: keep grip pressed to grab."),
         cycle("Two-Handed", vr_2h_mode, {{0.f, "Off"}, {1.f, "Basic"}, {2.f, "Virtual Stock"}})
             .help("Hold a gun with both hands to steady it. Virtual Stock: a gun brought near your shoulder also aims "
                   "from it, as against a real stock."),

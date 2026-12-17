@@ -1,4 +1,5 @@
-"""Fit the headless Rover mesh to QuakeVR's body rig. Run after rover_body.py."""
+"""Fit Rover to QuakeVR's body rig. Run after rover_body.py.
+Arguments: rover_body.mdl, upstream directory, output directory, original player_qbj.mdl."""
 import ast
 import math
 from rover_hands import make_hands
@@ -9,7 +10,8 @@ import shutil
 import struct
 import sys
 
-body, upstream, out = map(Path, sys.argv[1:])
+body, upstream, out = map(Path, sys.argv[1:4])
+original = Path(sys.argv[4]) if len(sys.argv) > 4 else upstream.parent / "qbj3/progs/player_qbj.mdl"
 rig = upstream / "quakevr/progs"
 template = (rig / "vrbody_lean.md5mesh").read_text()
 header, mesh = template.split("mesh {", 1)
@@ -67,7 +69,7 @@ frame = faces + 16 * nt + 12 * (28 + 4 * nv) + 28
 def cross(a, b):
     return tuple(a[(i+1)%3]*b[(i+2)%3] - a[(i+2)%3]*b[(i+1)%3] for i in range(3))
 
-def rover_vertex(i, back):
+def rover_vertex(i, back, head=False):
     seam, s, t = struct.unpack_from("<3i", d, st + i * 12)
     x, y, z = [origin[k] + scale[k]*d[frame + 4*i+k] for k in range(3)]
     side = "l" if y > 0 else "r"
@@ -84,6 +86,10 @@ def rover_vertex(i, back):
             f = max(0, (pos[2]-lo)/(hi-lo))
             ws = [(a, 1)] if a == b else [(a, 1-f), (b, f)]
             break
+    # Keep the entire separate head rigid so it collapses to one point in
+    # the eyes' pose. The preview and shadow poses restore its full scale.
+    if head:
+        ws = [("head", 1)]
     start = len(weights)
     for name, bias in ws:
         if bias <= 0:
@@ -100,14 +106,25 @@ def rover_vertex(i, back):
                   (t+.5)/1024, start, len(weights)-start))
     return len(verts)-1
 
+# rover_body.py retains all vertices and UVs but strips disconnected faces.
+# Recover only the head island from the matching QBJ3 model.
+full = original.read_bytes()
+full_nt, = struct.unpack_from("<i", full, 64)
+if nv != 1976 or full[48:64] != d[48:64] or full[88:faces] != d[88:faces] or full[faces+16*full_nt:] != d[faces+16*nt:]:
+    raise ValueError("Expected the matching QBJ3 player model")
+head_ids = set(range(977, 1252))
+head_faces = [f for f in struct.iter_unpack("<4i", full[faces:faces+16*full_nt])
+              if f[1] in head_ids]
+if {i for f in head_faces for i in f[1:]} != head_ids:
+    raise ValueError("Unexpected QBJ3 head topology")
+body_faces = list(struct.iter_unpack("<4i", d[faces:faces+16*nt]))
 corners = {}
-for face in range(nt):
-    front, *ids = struct.unpack_from("<4i", d, faces+16*face)
+for face, (front, *ids) in enumerate(body_faces + head_faces):
     tri = []
     for i in ids:
         key = i, not front
         if key not in corners:
-            corners[key] = rover_vertex(*key)
+            corners[key] = rover_vertex(*key, head=face >= nt)
         tri.append(corners[key])
     tris.append(tri)
 

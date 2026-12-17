@@ -346,7 +346,7 @@ void() spike_touch =
 		if (other.takedamage)
 		{
 			spawn_touchblood (other, self.dmg);
-			T_Damage (other, self, self.trueowner, self.dmg * MVR_HeadshotMultiplier(self.trueowner, other, self.origin));
+			MVR_DirectDamage(other, self, self.trueowner, self.dmg, self.origin);
 		}
 		else
 		{

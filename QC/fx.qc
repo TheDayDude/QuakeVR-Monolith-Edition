@@ -18,6 +18,7 @@ void(vector a, vector b, entity who) fx_beam =
 	WriteByte (MSG_BROADCAST, SVC_TEMPENTITY);
 	WriteByte (MSG_BROADCAST, TE_LIGHTNING1);
 	WriteEntity (MSG_BROADCAST, who);
+	WriteByte (MSG_BROADCAST, 0);
 	WriteCoord (MSG_BROADCAST, a_x);
 	WriteCoord (MSG_BROADCAST, a_y);
 	WriteCoord (MSG_BROADCAST, a_z);

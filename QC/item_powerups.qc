@@ -196,7 +196,6 @@ Keys:
 */
 void() item_artifact_invulnerability =
 {
-	if (mvr_gate_marker("progs/item_invul.mdl")) return;
 	if (!SUB_ShouldSpawn()) return;
 	self.touch = powerup_touch;
 	precache_invulnerability();
@@ -331,7 +330,6 @@ Keys:
 */
 void() item_artifact_super_damage =
 {
-	if (mvr_gate_marker("progs/item_quaddama.mdl")) return;
 	if (!SUB_ShouldSpawn()) return;
 	self.touch = powerup_touch;
 

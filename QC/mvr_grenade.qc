@@ -12,8 +12,8 @@ void() MVR_ReturnGrenade =
 
 vector() MVR_GrenadeSocket =
 {
-    makevectors(self.handrot);
-    return self.handpos + 0.60*(10.7*v_forward + 8.1*v_up);
+    makevectors(MVR_ReloadAngles(self.mvr_using_offhand));
+    return MVR_ReloadOrigin(self.mvr_using_offhand) + 0.60*(10.7*v_forward + 8.1*v_up);
 }
 
 void() MVR_PlaceHeldGrenade =
@@ -42,13 +42,18 @@ void() MVR_GrenadeFrame =
     if (MVR_GunSupportBusy()) MVR_ReturnGrenade();
     else if (self.gren_held) {
         MVR_PlaceHeldGrenade();
-        if (vlen(self.offhandpos-MVR_GrenadeSocket()) <= 4) {
+        float distance = vlen(self.offhandpos-MVR_GrenadeSocket());
+        if ((self.vrbits0 & 2) && distance < 5.5) MVR_LoadHover(!self.mvr_using_offhand);
+        if (distance <= 4) {
             remove(self.gren_held);
             self.gren_held = world;
             self.gren_loaded++;
             self.gren_wait_release = self.button0;
             sound(self,CHAN_ITEM,"grenade/grenade_reload.wav",1,ATTN_NORM);
-        } else if (!(self.vrbits0 & 2)) MVR_ReturnGrenade();
+        } else if (!(self.vrbits0 & 2)) {
+            if (self.offhand_hotspot == 12) MVR_AmmoPouchSound();
+            MVR_ReturnGrenade();
+        }
     } else if (self.gren_loaded < 6 && self.offhand_hotspot == 12 && self.ammo_rockets >= 1 &&
                (self.vrbits0 & 2) && !(self.vrbits0 & 4)) {
         self.ammo_rockets--;

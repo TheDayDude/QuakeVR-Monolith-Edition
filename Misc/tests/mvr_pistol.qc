@@ -49,6 +49,48 @@ void() MVR_RunPistolTests =
     self.handpos = '-396 194 72';
     self.handrot = '0 0 0';
     self.movetype = MOVETYPE_WALK;
+    cvar_set("mvr_limited_pistol_ammo", "1");
+    self.weapon = IT_SHOTGUN;
+    self.pistol_ammo_count = 10;
+    MVR_PistolFrame();
+    PistolAssert(self.mvr_pistol_reserve == 90, "starting pistol and reserve total 100");
+    self.mvr_pistol_reserve = 3;
+    self.offhand_hotspot = 12;
+    self.vrbits0 |= 2;
+    MVR_PistolHand(FALSE, self, TRUE);
+    PistolAssert(self.mvr_mag && self.mvr_mag.count == 3 && !self.mvr_pistol_reserve, "last pouch magazine is partial");
+    MVR_SaveHolsterParms();
+    PistolAssert(parm54 == 3 && parm55 == 1, "held rounds and starter grant survive map change");
+    remove(self.mvr_mag);
+    self.mvr_mag = world;
+    MVR_PistolFrame();
+    PistolAssert(!self.mvr_mag && !self.mvr_pistol_reserve, "empty reserve stays empty");
+
+    entity soldier = spawn();
+    self = soldier;
+    pistolarmy_die();
+    entity dropped = find(world, classname, "mvr_loose_weapon");
+    PistolAssert(dropped && dropped.mvr_pistol_phase == MVR_NEEDS_SLIDE &&
+        dropped.mvr_seated_rounds >= 1 && dropped.mvr_seated_rounds <= 10, "trenchknight pistol load");
+    remove(dropped);
+    float magazine_count = 0;
+    entity loot;
+    while ((loot = find(world, classname, "mvr_loose_pistolmag"))) {
+        PistolAssert(loot.count == 10, "full spare magazine");
+        magazine_count++;
+        remove(loot);
+    }
+    PistolAssert(magazine_count >= 1 && magazine_count <= 3, "trenchknight spare magazine count");
+    remove(soldier);
+    self = player;
+    cvar_set("mvr_limited_pistol_ammo", "0");
+    MVR_PistolHand(FALSE, self, TRUE);
+    PistolAssert(self.mvr_mag && self.mvr_mag.count == 10, "unlimited pouch default");
+    remove(self.mvr_mag);
+    self.mvr_mag = world;
+    self.weapon = IT_NO_WEAPON;
+    self.offhand_hotspot = 0;
+    self.vrbits0 = MVR_TRACKED;
     entity pickup = spawn();
     self = pickup;
     SetupPistolPickup();
@@ -288,6 +330,27 @@ void() MVR_RunPistolTests =
 
     self.mvr_offweapon = world;
     self.weapon2 = 0;
+    self.weapon = IT_NO_WEAPON;
+    loose_mag = spawn();
+    setmodel(loose_mag, "progs/pistol_mag.mdl");
+    loose_mag.count = 4;
+    MVR_DropPistolMag(loose_mag, '0 0 0', '0 0 0');
+    PistolTestForceCatchMag(loose_mag, TRUE);
+    MVR_PistolFrame();
+    PistolAssert(self.mvr_mag == loose_mag && loose_mag.count == 4, "empty-handed force catch retains magazine");
+    self.vrbits0 = MVR_TRACKED;
+    self.offhand_hotspot = 0;
+    MVR_PistolFrame();
+    self.handpos = loose_mag.origin;
+    self.vrbits0 |= 8;
+    MVR_PistolFrame();
+    PistolAssert(self.mvr_mag == loose_mag && self.mvr_mag_off, "right hand can grab a loose magazine without a pistol");
+    self.mainhand_hotspot = 12;
+    float reserve_before = self.mvr_pistol_reserve;
+    self.vrbits0 = MVR_TRACKED;
+    MVR_PistolFrame();
+    PistolAssert(!self.mvr_mag && self.mvr_pistol_reserve == reserve_before + 4, "recovered rounds go into pouch");
+    self.mainhand_hotspot = 0;
     self.weapon = IT_NAILGUN;
     self.nail_main = spawn();
     loose_mag = spawn();

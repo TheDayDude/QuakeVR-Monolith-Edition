@@ -284,7 +284,7 @@ void() swarmer_deathA7 = [ 79, swarmer_deathA8 ]{ai_pain(1);};
 void() swarmer_deathA8 = [ 80, swarmer_deathA9 ]{ai_pain(1);};
 void() swarmer_deathA9 = [ 81, swarmer_deathA10 ]{ai_pain(2);};
 void() swarmer_deathA10 = [ 82, swarmer_deathA11 ]{};
-void() swarmer_deathA11 = [ 83, SUB_Null ]{};
+void() swarmer_deathA11 = [ 83, SUB_Null ]{MVR_CorpseReady("rag/progs/swarmer_qbj.mdl");};
 
 void() swarmer_deathB1 = [ 84, swarmer_deathB2 ]{if (swarmer_checkgib()) return; ai_pain(16 + random()*8);};
 void() swarmer_deathB2 = [ 85, swarmer_deathB3 ]{if (swarmer_checkgib()) return; ai_pain(16 + random()*8);};
@@ -294,7 +294,7 @@ void() swarmer_deathB5 = [ 88, swarmer_deathB6 ]{ai_pain(4);};
 void() swarmer_deathB6 = [ 89, swarmer_deathB7 ]{};
 void() swarmer_deathB7 = [ 90, swarmer_deathB8 ]{};
 void() swarmer_deathB8 = [ 91, swarmer_deathB9 ]{};
-void() swarmer_deathB9 = [ 92, SUB_Null ]{};
+void() swarmer_deathB9 = [ 92, SUB_Null ]{MVR_CorpseReady("rag/progs/swarmer_qbj.mdl");};
 
 void() swarmer_deathC1 = [ 93, swarmer_deathC2 ]{if (swarmer_checkgib()) return; };
 void() swarmer_deathC2 = [ 94, swarmer_deathC3 ]{if (swarmer_checkgib()) return; };
@@ -306,7 +306,7 @@ void() swarmer_deathC7 = [ 99, swarmer_deathC8 ]{};
 void() swarmer_deathC8 = [ 100, swarmer_deathC9 ]{};
 void() swarmer_deathC9 = [ 101, swarmer_deathC10 ]{walkmove2(self.angles_y+90, 2);};
 void() swarmer_deathC10 = [ 102, swarmer_deathC11 ]{walkmove2(self.angles_y+90, 6);};
-void() swarmer_deathC11 = [ 103, SUB_Null ]{};
+void() swarmer_deathC11 = [ 103, SUB_Null ]{MVR_CorpseReady("rag/progs/swarmer_qbj.mdl");};
 
 void() swarmer_deathD1 = [ 104, swarmer_deathD2 ]{if (swarmer_checkgib()) return; ai_swarmer_charge(24);};
 void() swarmer_deathD2 = [ 105, swarmer_deathD3 ]{if (swarmer_checkgib()) return; ai_swarmer_charge(20);};
@@ -317,7 +317,7 @@ void() swarmer_deathD6 = [ 109, swarmer_deathD7 ]{ai_forward(4);};
 void() swarmer_deathD7 = [ 110, swarmer_deathD8 ]{};
 void() swarmer_deathD8 = [ 111, swarmer_deathD9 ]{};
 void() swarmer_deathD9 = [ 112, swarmer_deathD10 ]{};
-void() swarmer_deathD10 = [ 113, SUB_Null ]{};
+void() swarmer_deathD10 = [ 113, SUB_Null ]{MVR_CorpseReady("rag/progs/swarmer_qbj.mdl");};
 
 float() swarmer_checkgib =
 {	
@@ -375,6 +375,7 @@ void(entity attacker, float take) swarmer_pain = {
 void() monster_swarmer_precaches =
 {
 	precache_model("progs/swarmer_qbj.mdl");
+	precache_model ("rag/progs/swarmer_qbj.mdl");
 	precache_model("progs/gibs/gibhead_swarmer.mdl");
 	precache_model("progs/zom_gib.mdl");
 	

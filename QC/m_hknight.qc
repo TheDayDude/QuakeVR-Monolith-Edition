@@ -162,7 +162,7 @@ void()	hknight_die8	=[	$death8,	hknight_die9	] {ai_forward(10);}
 void()	hknight_die9	=[	$death9,	hknight_die10	] {ai_forward(11);}
 void()	hknight_die10	=[	$death10,	hknight_die11	] {}
 void()	hknight_die11	=[	$death11,	hknight_die12	] {}
-void()	hknight_die12	=[	$death12,	SUB_Null	] {}
+void()	hknight_die12	=[	$death12,	SUB_Null	] {MVR_CorpseReady("rag/progs/hknight_qbj_corpse.mdl");}
 
 void()	hknight_dieb1	=[	$deathb1,	hknight_dieb2	] {}
 void()	hknight_dieb2	=[	$deathb2,	hknight_dieb3	] {}
@@ -173,7 +173,7 @@ void()	hknight_dieb5	=[	$deathb5,	hknight_dieb6	] {}
 void()	hknight_dieb6	=[	$deathb6,	hknight_dieb7	] {}
 void()	hknight_dieb7	=[	$deathb7,	hknight_dieb8	] {}
 void()	hknight_dieb8	=[	$deathb8,	hknight_dieb9	] {}
-void()	hknight_dieb9	=[	$deathb9,	SUB_Null	] {}
+void()	hknight_dieb9	=[	$deathb9,	SUB_Null	] {MVR_CorpseReady("rag/progs/hknight_qbj_corpse.mdl");}
 
 void() hknight_painsound =
 {
@@ -206,6 +206,8 @@ void() hknight_die =
     MVR_DropMelee(MVR_GREATSWORD);
 // check for gib
 	if (hknight_checkgib()) return;
+
+	MVR_SetCorpseModel("progs/hknight_qbj_corpse.mdl");
 
 // regular death
 	local float rs;
@@ -754,6 +756,8 @@ void() monster_hell_knight =
 		return;
 	}
 	precache_model2 ("progs/hknight_qbj.mdl");
+	precache_model2 ("progs/hknight_qbj_corpse.mdl");
+	precache_model ("rag/progs/hknight_qbj_corpse.mdl");
 	precache_model2 ("progs/k_spike.mdl");
 	precache_model2 ("progs/k_spike_cold.mdl");
 	precache_model2 ("progs/k_spike2.mdl");

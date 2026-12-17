@@ -699,8 +699,10 @@ const DefaultChange defaultChanges[] = {
     {126, &vr_flashlight_flick_speed, "800"},        // 750
     {126, &vr_doom_crt, "1"},                        // 2
     {126, &vr_comfort_vignette_strength, "0.6"},     // 0.5
+    // 127: bring the VR menu closer at the previous default distance.
+    {127, &vr_menu_distance, "80"},
 };
-constexpr int configVersion = 126;
+constexpr int configVersion = 127;
 
 // Two settings' values the same (as numbers when both are).
 [[nodiscard]] bool sameValue(const char* a, const char* b)

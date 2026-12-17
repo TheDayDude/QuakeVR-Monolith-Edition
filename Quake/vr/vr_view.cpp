@@ -131,8 +131,7 @@ constexpr const char* fingerModels[FingerCount] = {"progs/hand_base.mdl",
     "progs/finger_ring.mdl", "progs/finger_pinky.mdl"};
 
 // Finger curls, as finger model frames (0 open .. 5 curled), blended towards the controller's
-// (vr_finger_blending_speed frames per second). From the old engine's finger tracking, driven
-// by the trigger, the grip and the thumb's touch sensors instead of SteamVR's skeleton.
+// tracked curl or controller fallback at vr_finger_blending_speed frames per second.
 float fingerFrames[2][FingerCount]{};
 double fingerFramesTime = -1.0;
 
@@ -141,6 +140,12 @@ double fingerFramesTime = -1.0;
 [[nodiscard]] float targetCurl(const HandInput& in, int finger, bool indexWithGrip)
 {
     const auto curl = [](float v) { return CLAMP(0.f, v + vr_finger_grip_bias.value, 1.f); };
+
+    if(vr_finger_tracking.value && finger >= FingerThumb && finger <= FingerPinky &&
+        (in.fingerValid & (1u << (finger - FingerThumb))))
+    {
+        return in.fingerCurl[finger - FingerThumb];
+    }
 
     switch(finger)
     {
@@ -1872,6 +1877,11 @@ void magazineHand(hands::State& s, int hand, bool carried)
 }
 
 // `floating`: the posing mode's weapon (vr_posing.cpp), never a carried gun.
+bool isInvoker(const qmodel_t* model)
+{
+    return model && !strcmp(model->name, "progs/v_mvrinvoker.mdl");
+}
+
 void setupWeapon(hands::State& s, int hand, qmodel_t* model, int frame, bool floating = false)
 {
     view::ViewEntity& ve = entities.weapon[hand];
@@ -1899,6 +1909,14 @@ void setupWeapon(hands::State& s, int hand, qmodel_t* model, int frame, bool flo
         const float t = static_cast<float>(vr_gametime);
         drawnPos += k * glm::vec3{std::sin(t * 97.f), std::sin(t * 113.f + 1.3f), std::sin(t * 89.f + 2.1f)};
         drawnAngles += 4.f * k * glm::vec3{std::sin(t * 71.f + 0.7f), std::sin(t * 83.f + 2.9f), std::sin(t * 101.f + 4.2f)};
+    }
+    // The crystal is baked six units above its pivot, matching the QC trace origin.
+    if(!floating && isInvoker(model))
+    {
+        drawnPos = s.pos[hand];
+        const float yaw = static_cast<float>(vr_gametime) * 75.f;
+        const auto spin = basisAngles(anglesBasis(s.rot[hand]) * anglesBasis({0.f, yaw, 0.f}));
+        drawnAngles = {-spin.x, spin.y, spin.z};
     }
     place(ve, model, drawnPos, drawnAngles, frame, mirrored);
     const bool rebarCannon = model && !strcmp(model->name, "progs/v_mvrrebar.mdl");
@@ -2300,6 +2318,7 @@ struct Held
     bool trigger{false}; // its own weapon: the index finger pulls the trigger with the controller's
     bool cup{false};     // the other hand's weapon, by a cup hotspot: the other hand is in the way too
     bool thumbTop{false}; // the hotspot's style: the thumb along the top
+    bool wrapGrip{false}; // close to the solved contact even when only the trigger is held
     bool inPalm{false};   // a prop held In the Palm (its Grip): the thumb round the outside of it
     float overlap{-1.f};  // cm the fingers and palm may sink into it (round 21, third pass: the weapon's or the hotspot's
                           // overlap slider); negative: vr_hand_fit_overlap's (things)
@@ -3496,7 +3515,7 @@ bool setupRigHand(int hand, const glm::vec3& pos, const glm::vec3& handRot, bool
     }
     for(int f = 0; f < handrig::FingerCount; f++)
     {
-        const float curl = fingerFrames[hand][rigFinger[f]];
+        const float curl = held.wrapGrip ? 5.f : fingerFrames[hand][rigFinger[f]];
         const float bias = fingerBias[hand][rigFinger[f]];
         float target[handrig::jointsPerFinger];
         // Set by hand: the finger stops at its curl, as a solved finger stops on what it holds.
@@ -3582,7 +3601,7 @@ bool setupRigHand(int hand, const glm::vec3& pos, const glm::vec3& handRot, bool
         }
     }
     // The thumb turns across the palm (opposition) as the grasp found, as far as it closes.
-    const float w = CLAMP(0.f, fingerFrames[hand][FingerThumb] / 3.f, 1.f);
+    const float w = held.wrapGrip ? 1.f : CLAMP(0.f, fingerFrames[hand][FingerThumb] / 3.f, 1.f);
     // Set by hand: across the palm by its share of 45 degrees (the solver's widest opposition), about the same axis.
     const glm::quat manualThumb = glm::angleAxis(glm::radians(45.f * held.manualThumbAcross), glm::vec3{-1.f, 0.f, 0.f});
     const bool brushThumb = brushing && rh.brushValid && !rh.brush.finger[handrig::Thumb].startsInside &&
@@ -4494,6 +4513,23 @@ void setupHand(const hands::State& s, int hand)
         return;
     }
 
+    if(isInvoker(weapon.ent.model))
+    {
+        // Roll the palm toward controller up while retaining the pointing direction.
+        const auto normal = grip::handFrame(hand, mirrored, true).palmNormal;
+        const float roll = glm::degrees(std::atan2(normal.y, normal.z));
+        const auto wrist = anglesBasis(s.rot[hand]) * anglesBasis({0.f, 0.f, roll});
+        const auto turn = basisAngles(wrist * anglesBasis(weaponAngleOffsets(fist, mirrored)));
+        const auto pos = s.pos[hand] + (s.pos[hand] - palmAt(hand, s.pos[hand], turn, mirrored));
+        for(int f = 0; f < FingerCount; ++f)
+        {
+            fingerFrames[hand][f] = 0.f;
+            fingerBias[hand][f] = 0.f;
+        }
+        drawHand(hand, pos, turn, mirrored, false, Held{}, glm::mat4{1.f});
+        return;
+    }
+
     // A prop held in both hands (vr_held.cpp): the hand is drawn on its grip on it, as if its controller were there.
     glm::vec3 controllerPos = s.pos[hand], controllerRot = s.rot[hand];
     held::drawnHand(hand, controllerPos, controllerRot);
@@ -4653,6 +4689,27 @@ void setupHand(const hands::State& s, int hand)
             heldSpot->visualPos * gripBlend, heldSpot->visualAngles * gripBlend, other == HAND_OFF, pos, handRot);
     }
 
+    // Fit the index-to-pinky channel to the wooden fore-end, palm underneath.
+    const auto& supportGun = entities.weapon[other];
+    const bool spikerSupport = heldSpot && twohand::helping(hand) && supportGun.ent.model &&
+        !strcmp(supportGun.ent.model->name, "progs/v_spiker.mdl");
+    if(spikerSupport)
+    {
+        const grip::HandFrame frame = grip::handFrame(hand, mirrored, true);
+        const auto palmBasis = [](glm::vec3 along, glm::vec3 normal) {
+            const glm::vec3 side = glm::normalize(glm::cross(normal, along));
+            return glm::mat3{along, side, glm::cross(along, side)};
+        };
+        const glm::mat3 axes = held::axesFromAngles(supportGun.ent.angles, false);
+        // The Rover wrist runs about 5 degrees off the grip channel. Aim for 45 degrees in plan.
+        const glm::vec3 side = mirrored ? axes[1] : -axes[1];
+        const glm::mat3 wrist = palmBasis(glm::normalize(axes[0] + side * 0.84f), axes[2] + side * 0.35f) *
+            glm::transpose(palmBasis(frame.channelDir, frame.palmNormal));
+        const glm::mat3 turn = wrist * anglesBasis(weaponAngleOffsets(fist, mirrored));
+        pos = glm::mix(pos, heldSpot->pos - wrist * frame.channelPoint, gripBlend);
+        handRot = basisAngles(glm::mat3_cast(glm::slerp(glm::quat_cast(anglesBasis(handRot)), glm::quat_cast(turn), gripBlend)));
+    }
+
     // A free hand pushed into the other hand's weapon stops at its surface (drawn only), held back a few centimetres at
     // most: past that it passes into it until it is out again (vr_hand_collide).
     pushOut(hand,
@@ -4693,7 +4750,9 @@ void setupHand(const hands::State& s, int hand)
             held.overlap = CLAMP(0.f, heldSpot->overlap, 1.f) * weapons::maxOverlapCm;
             setManualFingers(held, heldSpot->def.manual, heldSpot->def.curl, heldSpot->def.thumbAcross);
             // Held fully by a grip or a cup (not while taking it, nor a blade, where the hand slides): its settled place.
-            if(gripBlend >= 1.f && weapons::isGripType(heldSpot->type) && twohand::helping(hand) && otherSlot >= 0 &&
+            if(spikerSupport)
+                held.wrapGrip = held.inPalm = true;
+            else if(gripBlend >= 1.f && weapons::isGripType(heldSpot->type) && twohand::helping(hand) && otherSlot >= 0 &&
                 handrig::usable(viewModel(handrig::modelName)))
             {
                 held.canonical = true;
@@ -4741,14 +4800,23 @@ void setupHand(const hands::State& s, int hand)
             using props::Key;
             held.overlap = props::value(slot, Key::Overlap);
             const bool pistolMag = !strcmp(model->name, "progs/pistol_mag.mdl");
-            held.inPalm = pistolMag || static_cast<int>(props::value(slot, Key::GripMode)) == 2 || // (vr_grip.hpp's Palm)
-                          !strcmp(model->name, "progs/mvr_canister.mdl");
-            if(pistolMag)
+            const bool spikerMag = !strcmp(model->name, "progs/spikermag.mdl");
+            held.wrapGrip = spikerMag;
+            held.inPalm = pistolMag || spikerMag || static_cast<int>(props::value(slot, Key::GripMode)) == 2 || // (vr_grip.hpp's Palm)
+                          !strcmp(model->name, "progs/mvr_canister.mdl") ||
+                          !strcmp(model->name, "progs/mvr_flakshell.mdl");
+            if(pistolMag || spikerMag)
             {
                 const glm::mat3 axes = held::axesFromAngles(held.ent->angles, false);
                 const float halfLength = 0.5f * (model->maxs[2] - model->mins[2]);
                 const glm::vec3 center{held.ent->origin[0], held.ent->origin[1], held.ent->origin[2]};
-                alignChannel(hand, mirrored, center, axes[2], pos, handRot, false, halfLength);
+                if(spikerMag)
+                {
+                    // The curved magazine sweeps forward below its feed end. Grip its lower third.
+                    alignChannel(hand, mirrored, center + axes[0] * 0.32f, axes[2] - axes[0] * 0.32f, pos, handRot, false, 0.f);
+                }
+                else
+                    alignChannel(hand, mirrored, center, axes[2], pos, handRot, false, halfLength);
             }
             const float curl[handrig::FingerCount]{props::value(slot, Key::FingerCurlThumb), props::value(slot, Key::FingerCurlIndex),
                 props::value(slot, Key::FingerCurlMiddle), props::value(slot, Key::FingerCurlRing), props::value(slot, Key::FingerCurlPinky)};
@@ -4793,12 +4861,35 @@ void setupHand(const hands::State& s, int hand)
         const int gunHand = hand == HAND_OFF ? HAND_MAIN : HAND_OFF;
         const int grabStat = gunHand == HAND_OFF ? STAT_MVR_SLIDE_GRAB_OFF : STAT_MVR_SLIDE_GRAB;
         const auto& gun = entities.weapon[gunHand];
-        const bool spiker = cl.stats[grabStat] == 2 && gun.ent.model &&
+        const bool spiker = (cl.stats[grabStat] == 2 || cl.stats[grabStat] == 3) && gun.ent.model &&
             !strcmp(gun.ent.model->name, "progs/v_spiker.mdl");
         const bool pistol = cl.stats[grabStat] == 1 && gun.ent.model &&
             !strcmp(gun.ent.model->name, "progs/v_mvrpistol.mdl") && entities.pump[gunHand].visible;
-        const int gripping = spiker ? 2 : pistol ? 1 : 0;
-        if(gripping)
+        const int gripping = pistol ? 1 : 0;
+        if(spiker)
+        {
+            // Follow the animated handle itself. Translate the tracked grasp without imposing
+            // an over/under wrist flip or locking the controller's orientation to the rifle.
+            const glm::mat3 wrist = anglesBasis(s.rot[hand]);
+            handRot = basisAngles(wrist * anglesBasis(weaponAngleOffsets(fist, mirrored)));
+            const grip::HandFrame frame = grip::handFrame(hand, mirrored, true);
+            if(cl.stats[grabStat] == 2)
+            {
+                const glm::vec3 knob = view::anchorPosition(gun, 27490, {-0.10f, 0.08f, 0.06f});
+                pos = knob - wrist * frame.channelPoint;
+            }
+            else
+            {
+                const glm::vec3 center = view::modelPoint(gun, {6.48f, 0.f, -0.84f});
+                const glm::vec3 top = view::modelPoint(gun, {6.16f, 0.f, 0.16f});
+                alignChannel(hand, mirrored, center, top - center, pos, handRot, false, 0.f);
+            }
+            held = {&gun.ent, gun.mirrored, gun.ent.frame, true};
+            held.wrapGrip = held.inPalm = true;
+            hide = false;
+            motion = glm::mat4{1.f};
+        }
+        else if(gripping)
         {
             const glm::vec3 origin = view::modelPoint(gun, glm::vec3{0.f});
             const glm::mat3 basis{
@@ -4806,44 +4897,17 @@ void setupHand(const hands::State& s, int hand)
                 view::modelPoint(gun, {0.f, 1.f, 0.f}) - origin,
                 view::modelPoint(gun, {0.f, 0.f, 1.f}) - origin};
             const glm::mat3 turn{glm::normalize(basis[0]), glm::normalize(basis[1]), glm::normalize(basis[2])};
-            // Loaded and empty bolt poses each contain six steps across 1.96 model units.
-            const int boltStep = gun.ent.frame >= 8 && gun.ent.frame < 20 ? (gun.ent.frame - 8) % 6 : 0;
-            const float travel = spiker ? boltStep * (1.96f / 5.f) : cl.statsf[gunHand == HAND_OFF ? STAT_MVR_SLIDE_TRAVEL_OFF : STAT_MVR_SLIDE_TRAVEL];
+            const float travel = cl.statsf[gunHand == HAND_OFF ? STAT_MVR_SLIDE_TRAVEL_OFF : STAT_MVR_SLIDE_TRAVEL];
             if(attached[hand] != gripping)
             {
-                glm::vec3 anchor = spiker ? glm::vec3{5.376f, -1.26f, 3.304f} : glm::vec3{0.3f, -0.1f, 3.5f};
-                anchor.x -= travel;
-                const glm::vec3 at = view::modelPoint(gun, anchor);
-                if(spiker)
-                {
-                    // Choose once at contact so wrist jitter cannot flip the glove mid-stroke.
-                    const float side = glm::dot(pos - at, turn[2]) >= 0.f ? 1.f : -1.f;
-                    const glm::vec3 contact = at + basis[2] * (side * 0.28f) - basis[1] * 0.5f;
-                    if(side > 0.f)
-                    {
-                        // Seat the palm on the bolt without turning the wrist away from the forearm.
-                        handRot = s.calibratedRot[hand];
-                        pos += contact - palmAt(hand, pos, handRot, mirrored);
-                    }
-                    else
-                    {
-                        const glm::vec3 outward = -turn[1];
-                        const glm::vec3 fingers = glm::normalize(-outward + turn[2]);
-                        const glm::vec3 gloveUp = glm::normalize(-turn[2] - outward);
-                        handRot = basisAngles({fingers, glm::cross(gloveUp, fingers), gloveUp});
-                        alignChannel(hand, mirrored, contact, basis[1], pos, handRot, false, 0.f);
-                    }
-                }
-                else
-                {
-                    alignChannel(hand, mirrored, at, basis[0], pos, handRot, false, 0.f);
-                }
+                const glm::vec3 at = view::modelPoint(gun, {0.3f - travel, -0.1f, 3.5f});
+                alignChannel(hand, mirrored, at, basis[0], pos, handRot, false, 0.f);
                 localGrip[hand] = glm::inverse(basis) * (pos - origin) + glm::vec3{travel, 0.f, 0.f};
                 localTurn[hand] = glm::transpose(turn) * anglesBasis(handRot);
             }
             pos = view::modelPoint(gun, localGrip[hand] - glm::vec3{travel, 0.f, 0.f});
             handRot = basisAngles(turn * localTurn[hand]);
-            held = {spiker ? &gun.ent : &entities.pump[gunHand].ent, gun.mirrored, spiker ? gun.ent.frame : 0, true};
+            held = {&entities.pump[gunHand].ent, gun.mirrored, 0, true};
             hide = false;
             motion = glm::mat4{1.f};
         }
@@ -6282,7 +6346,10 @@ void setupPumps()
         return 0;
     }
     const Kind& k = kinds[kind - 1];
-    return k.first + za::min(k.most, (left + k.each - 1) / k.each) - 1;
+    // Monolith supplies rounds per displayed item above the legacy kind/skin nibble.
+    const int capacity = cl.stats[protocol::STAT_QVR_POUCHKIND] >> 4;
+    const int each = capacity > 0 ? capacity : k.each;
+    return k.first + za::min(k.most, (left + each - 1) / each) - 1;
 }
 
 // The grenades standing in the ammo pouch (STAT_QVR_POUCHKIND 6, grenades, and 7, proximity grenades): Quake's own
@@ -6385,7 +6452,10 @@ void setupAmmoPouch(const hands::State& s)
     // Its counter (vr_ammo_pouch_counter): how many of what it gives are left, on a small screen as the guns' ammo
     // counters, at vr_ammo_pouch_counter_x/y/z off the pouch (out of the body, to the right, up) facing the eyes as they
     // look down at it, turned by vr_ammo_pouch_counter_pitch/yaw/roll. Queued once a frame.
-    if(vr_ammo_pouch_counter.value && cl.stats[protocol::STAT_QVR_POUCHKIND] > 0 && pouchCounterFrame != host_framecount)
+    const glm::vec3 toPouch = at - s.head;
+    const bool inspecting = toPouch.z < 0.f &&
+        glm::dot(hands::forward(s.headAngles), toPouch) > 0.85f * glm::length(toPouch);
+    if(inspecting && vr_ammo_pouch_counter.value && cl.stats[protocol::STAT_QVR_POUCHKIND] > 0 && pouchCounterFrame != host_framecount)
     {
         pouchCounterFrame = host_framecount;
         const float k = CLAMP(0.25f, vr_ammo_pouch_scale.value, 4.f);
@@ -6399,7 +6469,10 @@ void setupAmmoPouch(const hands::State& s)
         const glm::vec3 angles = composeAngles(hands::anglesFromVectors(look, top),
             {vr_ammo_pouch_counter_pitch.value, vr_ammo_pouch_counter_yaw.value, vr_ammo_pouch_counter_roll.value});
         char buf[16];
-        q_snprintf(buf, sizeof(buf), "%d", cl.stats[protocol::STAT_QVR_POUCHCOUNT]);
+        if(cl.stats[protocol::STAT_QVR_POUCHCOUNT] == 32767)
+            q_snprintf(buf, sizeof(buf), "INF");
+        else
+            q_snprintf(buf, sizeof(buf), "%d", cl.stats[protocol::STAT_QVR_POUCHCOUNT]);
         text3d::queue(buf, pos, angles, text3d::Align::Centre, 0.1f * vr_ammo_pouch_counter_scale.value * k,
             vr_weapon_screen.value != 0.f);
     }
@@ -6670,10 +6743,10 @@ void setupGadget(const hands::State& s)
         ((screenCorner + glm::vec3{screenSize * 0.5f, 0.f}) * scale);
     const glm::vec3 toScreen = centre - s.head;
     const float distance = glm::length(toScreen);
-    const float gazeThreshold = gadget::pose().lookedAt ? 0.966f : 0.978f; // 15 and 12 degrees
+    const float gazeThreshold = gadget::pose().lookedAt ? 0.927f : 0.951f; // 22 and 18 degrees
     pose.lookedAt = distance > 0.01f &&
         glm::dot(hands::forward(s.headAngles), toScreen) >= gazeThreshold * distance &&
-        glm::dot(pose.axes[2], -toScreen) >= 0.25f * distance;
+        glm::dot(pose.axes[2], -toScreen) >= 0.15f * distance;
     gadget::setPose(pose);
 
     if(vr_body_debug.value)
@@ -7421,6 +7494,7 @@ bool weaponMount(int hand, WeaponMount& out)
     {
         return false;
     }
+    out.entity = &ve;
     out.model = ve.ent.model;
     out.pos = drawnAs[hand].pos;
     out.rot = drawnAs[hand].rot;
@@ -7438,7 +7512,9 @@ int ammoPouchCells()
     {
         return 0;
     }
-    return za::min(3, (left + 35) / 36);
+    const int capacity = cl.stats[protocol::STAT_QVR_POUCHKIND] >> 4;
+    const int each = capacity > 0 ? capacity : 36;
+    return za::min(3, (left + each - 1) / each);
 }
 
 bool ammoPouchCell(int index, glm::vec3& at, glm::vec3& up)
@@ -8239,6 +8315,17 @@ extern "C" void VR_SetupViewEntities()
 
         setupHand(s, HAND_MAIN);
         setupHand(s, HAND_OFF);
+        for(int h = 0; h < 2; ++h)
+        {
+            if(!isInvoker(entities.weapon[h].ent.model) || !tracking().input.hands[h].trigger)
+                continue;
+            // Match the central Invoker trace, independent of the crystal's visual spin.
+            const auto from = s.pos[h] + anglesBasis(s.rot[h])[2] * 6.f;
+            const auto end = from + hands::forward(view::heldShotAngles(s, h)) * 8192.f;
+            const auto hit = worldtrace::world(from, end);
+            const glm::vec4 red{1.f, 0.025f, 0.015f, 0.48f};
+            lines::sceneLine(from, hit.fraction < 1.f ? worldtrace::endPos(hit) : end, 0.14f, red, red);
+        }
         queueHeldMagazineCounts(s);
         showHotspots();
     }
@@ -9478,6 +9565,7 @@ void dumpView_f()
             h == HAND_MAIN ? "main" : "off", in.triggerValue, in.gripValue, in.thumbTouch, fingerFrames[h][FingerThumb],
             fingerFrames[h][FingerIndex], fingerFrames[h][FingerMiddle], fingerFrames[h][FingerRing],
             fingerFrames[h][FingerPinky]);
+        Con_Printf("  tracked fingers mask %u, buttons trigger %d grip %d\n", in.fingerValid, in.trigger, in.grip);
         Con_Printf("  finger tweaks %+.2f %+.2f %+.2f %+.2f %+.2f (frame/open:", fingerBias[h][FingerThumb],
             fingerBias[h][FingerIndex], fingerBias[h][FingerMiddle], fingerBias[h][FingerRing], fingerBias[h][FingerPinky]);
         for(int f = FingerThumb; f < FingerCount; f++)

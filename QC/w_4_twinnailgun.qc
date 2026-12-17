@@ -111,9 +111,11 @@ void() weaponanim_twinnailgun_end =
 }
 //=============================================================================================
 
-void(float offs) W_FireTwinNailgun = { W_FireNailShot(offs, 9); }
+.float scale, mvr_projectile_speed;
 
-void(float offs, float damage) W_FireNailShot =
+void(float offs) W_FireTwinNailgun = { W_FireNailShot(offs, 9, FALSE); }
+
+void(float offs, float damage, float is_spiker) W_FireNailShot =
 {
 	sound (self, CHAN_WEAPON, "weapons/rocket1i.wav", 0.8, ATTN_NORM);	
 	sound (self, CHAN_AUTO, "nail/airpuff.wav", 0.3, ATTN_NORM);	
@@ -129,10 +131,13 @@ void(float offs, float damage) W_FireNailShot =
 		org = offs < 0 ? self.offmuzzlepos : self.muzzlepos;
 	}
 
-	// default sv_maxvelocity is 2000, any higher leads to weird 
-	// angular offsets caused by clamping the velocity
-	
-	entity spike = launch_projectile(org, dir * 1996, "nail");
+	// A per-missile cap keeps fast Spiker shots from being clipped per axis.
+	float speed = is_spiker ? 2800 : 1996;
+	entity spike = launch_projectile(org, dir * speed, "nail");
+	if (is_spiker) {
+		spike.mvr_projectile_speed = speed;
+		spike.scale = 0.125;
+	}
 	spike.touch = twinnail_touch;
 	spike.alpha = 1;
 	spike.dmg = damage;
@@ -173,7 +178,7 @@ void() TwinNailwallThink =
 {
 	//sound (self, CHAN_AUTO, "weapons/tink1.wav", 1, ATTN_STATIC);
 	
-	self.origin = self.origin - 2*normalize(self.velocity);	// move origin away from walls when stuck
+	self.origin = self.origin - (self.scale ? 2*self.scale : 2)*normalize(self.velocity);	// move origin away from walls when stuck
 								// helps prevent "void-lighting"
 	self.touch = SUB_Null;
 	self.movetype = MOVETYPE_NONE;
@@ -204,7 +209,7 @@ void() twinnail_touch =
 	if (other.takedamage)
 	{
 		spawn_touchblood (other, self.dmg);
-		T_Damage (other, self, self.trueowner, self.dmg * MVR_HeadshotMultiplier(self.trueowner, other, self.origin));
+		MVR_DirectDamage(other, self, self.trueowner, self.dmg, self.origin);
 				
 		if (random() < 0.8)
 		{
@@ -234,7 +239,7 @@ void() twinnail_touch =
 		self.touch = SUB_Null;
 
 		// move origin away from walls when stuck, helps prevent "void-lighting"
-		setorigin(self, self.origin - 2*normalize(self.velocity));
+		setorigin(self, self.origin - (self.scale ? 2*self.scale : 2)*normalize(self.velocity));
 
 		self.pos1 = other.absmin;
 

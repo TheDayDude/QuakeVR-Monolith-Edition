@@ -87,6 +87,15 @@ SV_CheckVelocity
 void SV_CheckVelocity (edict_t *ent)
 {
 	int		i;
+	float limit = sv_maxvelocity.value;
+
+	// Keep fast nails on their launch vector without raising the cap for players or other missiles.
+	if (ent->v.movetype == MOVETYPE_FLYMISSILE)
+	{
+		eval_t *speed = GetEdictFieldValueByName(ent, "mvr_projectile_speed");
+		if (speed && speed->_float > limit)
+			limit = q_min(speed->_float, 4096.f);
+	}
 
 //
 // bound velocity
@@ -103,10 +112,10 @@ void SV_CheckVelocity (edict_t *ent)
 			Con_Printf ("Got a NaN origin on %s\n", PR_GetString(ent->v.classname));
 			ent->v.origin[i] = 0;
 		}
-		if (ent->v.velocity[i] > sv_maxvelocity.value)
-			ent->v.velocity[i] = sv_maxvelocity.value;
-		else if (ent->v.velocity[i] < -sv_maxvelocity.value)
-			ent->v.velocity[i] = -sv_maxvelocity.value;
+		if (ent->v.velocity[i] > limit)
+			ent->v.velocity[i] = limit;
+		else if (ent->v.velocity[i] < -limit)
+			ent->v.velocity[i] = -limit;
 	}
 }
 

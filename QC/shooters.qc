@@ -223,6 +223,7 @@ void(vector tgt) trap_lightning_effect =
 	}
 	
 	WriteEntity (MSG_ALL, self);
+	WriteByte (MSG_ALL, 0);
 	WriteCoord (MSG_ALL, self.origin_x);
 	WriteCoord (MSG_ALL, self.origin_y);
 	WriteCoord (MSG_ALL, self.origin_z);

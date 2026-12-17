@@ -96,6 +96,7 @@ struct ViewEntity
 // it go) and its muzzle. False when the hand holds no gun (empty, or nothing drawn).
 struct WeaponMount
 {
+    const ViewEntity* entity{nullptr}; // drawn weapon for model-space attachment points
     const qmodel_t* model{nullptr};
     glm::vec3 pos{0.f};
     glm::vec3 rot{0.f};

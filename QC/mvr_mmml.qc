@@ -19,9 +19,9 @@ void() MVR_StopMMML =
 
 vector() MVR_MMMLSocket =
 {
-    makevectors(self.handrot);
-    if (self.mvr_using_offhand) v_right = -v_right;
-    return self.handpos + 0.60*(14.3*v_forward - 9.75*v_right + 7.8*v_up);
+    makevectors(MVR_ReloadAngles(self.mvr_using_offhand));
+    if (MVR_ReloadMirrored(self.mvr_using_offhand)) v_right = -v_right;
+    return MVR_ReloadOrigin(self.mvr_using_offhand) + 0.60*(14.3*v_forward - 9.75*v_right + 7.8*v_up);
 }
 
 void() MVR_MMMLMissile =
@@ -73,13 +73,19 @@ void() MVR_MMMLFrame =
     else if (self.mmml_held) {
         setorigin(self.mmml_held,self.offhandpos);
         self.mmml_held.angles = self.offhandrot;
-        if (!self.mmml_loaded && vlen(self.offhandpos-MVR_MMMLSocket()) <= 4) {
+        float distance = vlen(self.offhandpos-MVR_MMMLSocket());
+        if (!self.mmml_loaded && (self.vrbits0 & 2) && distance < 5.5)
+            MVR_LoadHover(!self.mvr_using_offhand);
+        if (!self.mmml_loaded && distance <= 4) {
             remove(self.mmml_held);
             self.mmml_held = world;
             self.mmml_loaded = 1;
             self.mmml_wait_release = self.button0;
             sound(self,CHAN_ITEM,"mmml/silo_load.wav",1,ATTN_NORM);
-        } else if (!(self.vrbits0 & 2)) MVR_ReturnMMMLRack();
+        } else if (!(self.vrbits0 & 2)) {
+            if (self.offhand_hotspot == 12) MVR_AmmoPouchSound();
+            MVR_ReturnMMMLRack();
+        }
     } else if (self.offhand_hotspot == 12 && self.ammo_rockets >= 4 &&
                (self.vrbits0 & 2) && !(self.vrbits0 & 4)) {
         self.ammo_rockets -= 4;

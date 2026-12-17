@@ -316,7 +316,7 @@ void()	pistolarmy_die6		=[	$death6,	pistolarmy_die7		] {}
 void()	pistolarmy_die7		=[	$death7,	pistolarmy_die8		] {}
 void()	pistolarmy_die8		=[	$death8,	pistolarmy_die9		] {}
 void()	pistolarmy_die9		=[	$death9,	pistolarmy_die10	] {}
-void()	pistolarmy_die10	=[	$death10,	SUB_Null		] {}
+void()	pistolarmy_die10	=[	$death10,	SUB_Null		] {MVR_CorpseReady("rag/progs/soldier_pistol_qbj_corpse.mdl");}
 
 void()	pistolarmy_cdie1	=[	$deathc1,	pistolarmy_cdie2	] {}
 void()	pistolarmy_cdie2	=[	$deathc2,	pistolarmy_cdie3	] {ai_back(5);}
@@ -329,7 +329,7 @@ void()	pistolarmy_cdie7	=[	$deathc7,	pistolarmy_cdie8	] {}
 void()	pistolarmy_cdie8	=[	$deathc8,	pistolarmy_cdie9	] {}
 void()	pistolarmy_cdie9	=[	$deathc9,	pistolarmy_cdie10	] {}
 void()	pistolarmy_cdie10	=[	$deathc10,	pistolarmy_cdie11	] {}
-void()	pistolarmy_cdie11	=[	$deathc11,	SUB_Null		] {}
+void()	pistolarmy_cdie11	=[	$deathc11,	SUB_Null		] {MVR_CorpseReady("rag/progs/soldier_pistol_qbj_corpse.mdl");}
 
 float() pistolarmy_checkgib =
 {	
@@ -351,12 +351,32 @@ void() pistolarmy_die =
 		pistol.weapon = IT_SHOTGUN;
 		pistol.weaponmodel = MVR_HolsterModel(IT_SHOTGUN, FALSE);
 		pistol.mvr_pistol_load_saved = TRUE;
+        pistol.mvr_pistol_phase = MVR_NEEDS_SLIDE;
+        pistol.mvr_seated_rounds = 1 + min(9, floor(random() * 10));
 		pistol.angles = '0 0 90';
 		MVR_PutWeaponDown(pistol, self.origin + '0 0 8');
+        if (cvar("mvr_limited_pistol_ammo")) {
+            float magazines = 1 + min(2, floor(random() * 3));
+            float yaw = random() * 360;
+            float spacing = 360 / magazines;
+            while (magazines > 0) {
+                entity mag = spawn();
+                mag.count = 10;
+                setmodel(mag, "progs/pistol_mag.mdl");
+                setorigin(mag, self.origin + '0 0 8');
+                makevectors('0 1 0' * yaw);
+                vector toss = v_forward * (48 + random() * 12) + '0 0 50';
+                yaw += spacing;
+                MVR_DropPistolMag(mag, toss, '100 60 0');
+                magazines--;
+            }
+        }
 	}
 // check for gib
 	if (pistolarmy_checkgib())
 		return;
+
+	MVR_SetCorpseModel("progs/soldier_pistol_qbj_corpse.mdl");
 
 // regular death
 	pistolsoldier_death_sound();
@@ -455,6 +475,8 @@ void() monster_army_pistol =
 		return;
 	}
 	precache_model ("progs/soldier_pistol_qbj.mdl");
+	precache_model ("progs/soldier_pistol_qbj_corpse.mdl");
+	precache_model ("rag/progs/soldier_pistol_qbj_corpse.mdl");
 	precache_model ("progs/gibs/gibhead_grunt_p.mdl");
 	
 	self.invokedmodel = "progs/fx/invoked_soldier_p.mdl";

@@ -40,6 +40,10 @@ $frame paind17 paind18 paind19
 vector() enforcer_muzzle_org =
 {
 	vector vec, right;
+	if (self.spiker) {
+		makevectors(self.angles);
+		return self.origin + v_forward * 33 + v_right * 6 + v_up * 19;
+	}
 	vec = normalize(enemy_vispos() - self.origin);
 	right = CrossProduct(vec, '0 0 1');
 
@@ -97,7 +101,10 @@ void() enforcer_fire =
 	vector org, vec;
 
 	self.effects = self.effects | EF_MUZZLEFLASH;
-	sound (self, CHAN_WEAPON, "enforcer/enfire.wav", 1, ATTN_NORM);
+	if (self.spiker)
+		sound(self, CHAN_WEAPON, "weapons/rocket1i.wav", 0.8, ATTN_NORM);
+	else
+		sound(self, CHAN_WEAPON, "enforcer/enfire.wav", 1, ATTN_NORM);
 
 	org = enforcer_muzzle_org();
 	vec = normalize(enemy_vispos() - org + enemy_aim_vertical());
@@ -110,7 +117,11 @@ void() enforcer_fire =
 		vec = normalize(vec);
 	}
 	
-	launch_laser(org, vec * 600);
+	if (self.spiker) {
+		entity nail = launch_nail(org, vec * 1996);
+		nail.dmg = 24;
+	} else
+		launch_laser(org, vec * 600);
 }
 
 //============================================================================
@@ -354,7 +365,7 @@ void()	enf_die10	=[	$death10,	enf_die11	] {ai_forward(5);}
 void()	enf_die11	=[	$death11,	enf_die12	] {ai_forward(5);}
 void()	enf_die12	=[	$death12,	enf_die13	] {ai_forward(5);}
 void()	enf_die13	=[	$death13,	enf_die14	] {}
-void()	enf_die14	=[	$death14,	SUB_Null	] {}
+void()	enf_die14	=[	$death14,	SUB_Null	] {MVR_CorpseReady("rag/progs/enforcer_qbj_corpse.mdl");}
 
 void()	enf_fdie1	=[	$fdeath1,	enf_fdie2	] {if (enf_checkgib()) return;}
 void()	enf_fdie2	=[	$fdeath2,	enf_fdie3	] {if (enf_checkgib()) return;}
@@ -371,7 +382,7 @@ void()	enf_fdie7	=[	$fdeath7,	enf_fdie8	] {}
 void()	enf_fdie8	=[	$fdeath8,	enf_fdie9	] {}
 void()	enf_fdie9	=[	$fdeath9,	enf_fdie10	] {}
 void()	enf_fdie10	=[	$fdeath10,	enf_fdie11	] {}
-void()	enf_fdie11	=[	$fdeath11,	SUB_Null	] {}
+void()	enf_fdie11	=[	$fdeath11,	SUB_Null	] {MVR_CorpseReady("rag/progs/enforcer_qbj_corpse.mdl");}
 
 float() enf_checkgib =
 {
@@ -386,10 +397,22 @@ float() enf_checkgib =
 
 void() enf_die =
 {
-	KnightDrop(WID_PLASMA);
+	if (self.spiker) {
+		if (!self.knight_dropped) {
+			self.knight_dropped = TRUE;
+			entity rifle = spawn();
+			rifle.angles = self.angles;
+			rifle.angles_z = 90;
+			MVR_SpawnSpiker(rifle, self.origin + '0 0 8');
+			rifle.nail_rounds = 5 + min(25, floor(random() * 26));
+		}
+	} else
+		KnightDrop(WID_PLASMA);
 // check for gib
 
 	if (enf_checkgib()) return;
+
+	MVR_SetCorpseModel("progs/enforcer_qbj_corpse.mdl");
 
 // regular death
 	enf_death_sound();
@@ -407,7 +430,11 @@ void() monster_enforcer_spawn =
 	self.solid = SOLID_SLIDEBOX;
 	//self.movetype = MOVETYPE_STEP;
 
-	setmodel (self, "progs/enforcer_qbj.mdl");
+	self.spiker = FALSE;
+	if (cvar("mvr_spiker_enforcers")) {
+		if (random() < 0.2) self.spiker = TRUE;
+	}
+	setmodel(self, self.spiker ? "progs/enf_spiker.mdl" : "progs/enforcer_qbj.mdl");
 	
 	setsize (self, '-16 -16 -24', '16 16 40');
 	self.health = 80;
@@ -422,7 +449,7 @@ void() monster_enforcer_spawn =
 	self.invokedmodel = "progs/fx/invoked_enforcer.mdl";
 	
 	if (self.deathtype == string_null)
-		self.deathtype = "was blasted by a Plasma Trenchknight";
+		self.deathtype = self.spiker ? "was nailed by a Spiker Trenchknight" : "was blasted by a Plasma Trenchknight";
 
 	walkmonster_start();
 }
@@ -458,6 +485,9 @@ void() monster_enforcer =
 		return;
 	}
 	precache_model2 ("progs/enforcer_qbj.mdl");
+	precache_model2 ("progs/enforcer_qbj_corpse.mdl");
+	precache_model ("rag/progs/enforcer_qbj_corpse.mdl");
+	precache_model2 ("progs/enf_spiker.mdl");
 	precache_model2 ("progs/gibs/gibhead_enforcer.mdl");
 	precache_model2 ("progs/proj_laser.mdl");
 

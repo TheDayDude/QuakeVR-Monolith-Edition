@@ -757,7 +757,7 @@ QVR_CVAR(vr_sbar_offset_pitch, "1", CVAR_ARCHIVE)
 QVR_CVAR(vr_sbar_offset_yaw, "1.6", CVAR_ARCHIVE)
 QVR_CVAR(vr_sbar_offset_roll, "-0.3", CVAR_ARCHIVE)
 QVR_CVAR(vr_height_calibration, "1.646099", CVAR_ARCHIVE)
-QVR_CVAR(vr_menu_distance, "80", CVAR_ARCHIVE)
+QVR_CVAR(vr_menu_distance, "60", CVAR_ARCHIVE)
 QVR_CVAR(vr_menu_status, "1", CVAR_ARCHIVE)            // a status box in the menus' top right corner (vr_menuui.cpp): VR / mock / flat, the runtime, the resolution rendered, the target rate, fps, CPU/GPU ms, RAM/VRAM
 QVR_CVAR(vr_menu_version, "1", CVAR_ARCHIVE)           // the version box (with the Project on GitHub link) in the menus' bottom right corner (vr_menubrand.cpp): "Quake: Monolith VR - v0.9"
 QVR_CVAR(vr_menu_link_dryrun, "0", CVAR_NONE)       // the menus' links (the version box's "Project on GitHub", the update notice: vr_menubrand.cpp) print the address instead of opening the browser (tests; the kit's hidden runs, QVR_TEST_HIDDEN, never open it either)
@@ -1312,8 +1312,8 @@ QVR_CVAR(vr_flashlight_flick_max_move, "1.5", CVAR_ARCHIVE) // m/s: the hand mov
 QVR_CVAR(vr_flashlight_flick_cooldown, "0.4", CVAR_ARCHIVE) // real seconds after a flick before the next counts (the wrist coming back is not a second flick)
 QVR_CVAR(vr_flashlight_flick_debug, "0", CVAR_NONE)        // 1: prints each flick taken or refused (and why); 2: also the held hand's wrist speed every frame
 QVR_CVAR(vr_flashlight_clip_time, "0.15", CVAR_ARCHIVE) // seconds the drawn torch eases from where it was onto a gun or the head as it clips on (on at once; 0: jumps), 0..1
-QVR_CVAR(vr_flashlight_hand_forward, "-0.05", CVAR_ARCHIVE) // metres the torch sits forward in the fist (negative: back),
-QVR_CVAR(vr_flashlight_hand_up, "-0.04", CVAR_ARCHIVE)      // and up (negative: down; round 21: on top of the fitted grip)
+QVR_CVAR(vr_flashlight_hand_forward, "-0.035", CVAR_ARCHIVE) // metres the torch sits forward in the fist (negative: back),
+QVR_CVAR(vr_flashlight_hand_up, "-0.03", CVAR_ARCHIVE)      // and up (negative: down; round 21: on top of the fitted grip)
 QVR_CVAR(vr_flashlight_gun_forward, "0", CVAR_ARCHIVE) // metres the torch clipped on a gun (B/Y) sits further forward (its lens: 1 cm behind the muzzle),
 QVR_CVAR(vr_flashlight_gun_up, "0", CVAR_ARCHIVE)      // up (from under the gun, or beside it: fitted per gun),
 QVR_CVAR(vr_flashlight_gun_out, "0", CVAR_ARCHIVE)     // and out (away from the body)
@@ -1489,6 +1489,8 @@ QVR_CVAR(vr_body_elbow_tuck, "1", CVAR_ARCHIVE)
 QVR_CVAR(vr_body_elbow_tuck_back, "0.8", CVAR_ARCHIVE)
 QVR_CVAR(vr_body_elbow_tuck_near, "0.6", CVAR_ARCHIVE)
 QVR_CVAR(vr_body_elbow_tuck_far, "0.9", CVAR_ARCHIVE)
+QVR_CVAR(mvr_spiker_enforcers, "1", CVAR_ARCHIVE)
+QVR_CVAR(mvr_limited_pistol_ammo, "1", CVAR_ARCHIVE)
 QVR_CVAR(vr_holster_haptics, "2", CVAR_ARCHIVE)
 QVR_CVAR(vr_holster_haptic_time, "0.25", CVAR_ARCHIVE) // seconds of the buzz as a hand reaches a holster (vr_holster_haptics 2: once)
 QVR_CVAR(vr_model_lighting, "1", CVAR_ARCHIVE)        // models shaded from the map's lights (0: Quake's fixed direction; 0..1 blends)
@@ -2535,9 +2537,8 @@ QVR_CVAR(vr_leg_holster_model_y_offset, "1.25", CVAR_ARCHIVE)
 QVR_CVAR(vr_leg_holster_model_z_offset, "2.25", CVAR_ARCHIVE)
 QVR_CVAR(vr_holster_mode, "0", CVAR_ARCHIVE)
 QVR_CVAR(vr_weapon_throw_mode, "0", CVAR_ARCHIVE)
-// 0: a weapon is dropped (thrown) as soon as its grip is let go; 1: it stays in the hand, and
-// is thrown (or holstered) when the grip is let go after gripping it again.
-QVR_CVAR(vr_weapon_grip_mode, "0", CVAR_ARCHIVE)
+// 0: hold to grab. 1: each press toggles that hand (vr_throw.cpp).
+QVR_CVAR(vr_weapon_grip_mode, "1", CVAR_ARCHIVE)
 QVR_CVAR(vr_weapon_throw_damage_mult, "0.4", CVAR_ARCHIVE) // every throw's hit damage times this (weapons, props, boxes, gibs: VR_Thrown_Damage); 1 before 2026-10-02
 QVR_CVAR(vr_weapon_throw_velocity_mult, "1.0", CVAR_ARCHIVE)
 QVR_CVAR(vr_weapon_cycle_mode, "0", CVAR_ARCHIVE)
@@ -2709,6 +2710,7 @@ QVR_CVAR(vr_forcegrabbable_box_scale, "0.25", CVAR_ARCHIVE) // size of those amm
 QVR_CVAR(vr_forcegrabbable_return_time_deathmatch, "4", CVAR_ARCHIVE)
 QVR_CVAR(vr_forcegrabbable_return_time_singleplayer, "0", CVAR_ARCHIVE)
 QVR_CVAR(vr_finger_auto_close_thumb, "1", CVAR_ARCHIVE)
+QVR_CVAR(vr_finger_tracking, "1", CVAR_ARCHIVE) // use available OpenXR finger curls
 QVR_CVAR(vr_finger_blending_speed, "50", CVAR_ARCHIVE)
 QVR_CVAR(vr_hand_fit, "1", CVAR_ARCHIVE)               // round 21: with the jointed hand, the fingers wrap what the hand holds (guns' grips, a foregrip, carried boxes, gibs, the flashlight), closing joint by joint onto its triangles (vr_grasp.cpp)
 QVR_CVAR(vr_weapon_hotspot, "1", CVAR_NONE)            // the Weapon Offsets page's hotspot being edited (1..4)
@@ -2834,7 +2836,7 @@ QVR_CVAR(vr_ammo_pouch_scale, "1", CVAR_ARCHIVE)
 QVR_CVAR(vr_ammo_pouch_show, "1", CVAR_ARCHIVE)        // draw it (0: it works unseen)
 // The ammo pouch's counter: how many of what it gives are left, on a small screen (the guns' ammo screens' look), off the
 // pouch: X out of the body, Y to the right, Z up (units, times its Size); its turn off facing the eyes looking down at it.
-QVR_CVAR(vr_ammo_pouch_counter, "0", CVAR_ARCHIVE)
+QVR_CVAR(vr_ammo_pouch_counter, "1", CVAR_ARCHIVE)
 QVR_CVAR(vr_ammo_pouch_counter_x, "2.25", CVAR_ARCHIVE)
 QVR_CVAR(vr_ammo_pouch_counter_y, "0", CVAR_ARCHIVE)
 QVR_CVAR(vr_ammo_pouch_counter_z, "2", CVAR_ARCHIVE)

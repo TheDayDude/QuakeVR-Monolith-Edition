@@ -19,6 +19,9 @@
 #include "vr_throw.hpp"
 #include "vr_cvars.hpp"
 #include "vr_engine.hpp"
+#include "vr_doom.hpp"
+#include "vr_hands.hpp"
+#include "vr_posing.hpp"
 #include "vr_timescale.hpp"
 #include "vr_units.hpp"
 
@@ -727,6 +730,7 @@ void bothSamples(const History& h0, const History& h1, const glm::vec3& centre, 
 // Grip state per hand, for the release detection.
 struct Grip
 {
+    bool pressed{false}; // Physical squeeze, independent of the latched grab.
     bool held{false};
     float peak{0.f};
     double released{-1.0};
@@ -804,7 +808,22 @@ void filterGrips(TrackingState& t)
 
         // Controllers whose grip is only a button report no value while it is pressed.
         const bool analog = in.gripValue > 0.01f || !in.grip;
-        if(!vr_throw_release.value || !analog)
+        const bool wasPressed = g.pressed;
+        const bool analogRelease = vr_throw_release.value && analog;
+        // Rearm only after opening the hand. A fast swing can trip the early
+        // throw threshold while the controller is still squeezed.
+        g.pressed = analogRelease ? (wasPressed ? in.gripValue >= vr_throw_release_floor.value
+                                               : in.gripValue >= vr_throw_grab_press.value)
+                                  : in.grip;
+        if(vr_weapon_grip_mode.value && !posing::active() && !(doom::onGadget() && hand == hands::gadgetHand()))
+        {
+            if(key_dest == key_game && g.pressed && !wasPressed)
+            {
+                g.held = !g.held;
+            }
+            g.peak = in.gripValue;
+        }
+        else if(!analogRelease)
         {
             g.held = in.grip;
         }

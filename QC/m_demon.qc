@@ -146,7 +146,7 @@ void()	demon1_die5		=[	$death5,		demon1_die6	] {}
 void()	demon1_die6		=[	$death6,		demon1_die7	] {}
 void()	demon1_die7		=[	$death7,		demon1_die8	] {}
 void()	demon1_die8		=[	$death8,		demon1_die9	] {}
-void()	demon1_die9		=[	$death9,		SUB_Null ] {}
+void()	demon1_die9		=[	$death9,		SUB_Null ] {MVR_CorpseReady("rag/progs/demon_qbj.mdl");}
 
 void() demon_die =
 {
@@ -631,6 +631,7 @@ void() monster_fiend =
 		return;
 	}
 	precache_model ("progs/demon_qbj.mdl");
+	precache_model ("rag/progs/demon_qbj.mdl");
 	precache_model ("progs/gibs/gibhead_demon.mdl");
 
 	self.invokedmodel = "progs/fx/invoked_demon.mdl";

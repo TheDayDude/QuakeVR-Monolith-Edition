@@ -284,7 +284,8 @@ BroadcastRoom broadcastRoom{};
         case TE_LIGHTNING1:
         case TE_LIGHTNING2:
         case TE_LIGHTNING3:
-        case TE_BEAM: return 2 + 2 + 6 * coord;              // the entity, from, to
+        case TE_BEAM:
+            return 2 + 2 + ((sv.protocolflags & PRFL_QUAKEVR_PROGS) ? 1 : 0) + 6 * coord;
         default: return 0;
     }
 }
@@ -826,13 +827,14 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     };
     statsi[STAT_MVR_PISTOL_CHAMBER] = (pistolHasRound(ent) ? 1 : 0) | (pistolHasRound(offWeapon) ? 2 : 0);
 
-    // The Spiker stores its bolt latch on the individual held gun.
+    // The two Spiker contacts share the slide stat (2 = bolt, 3 = seated magazine).
     for(int hand : {HAND_MAIN, HAND_OFF})
     {
         edict_t* gun = entityField(ent, hand == HAND_MAIN ? f.nail_main : f.nail_off);
-        if(gun && !gun->free && fieldFloatOr(gun, f.spiker, 0.f) && fieldFloatOr(gun, f.nail_pull, 0.f))
+        if(gun && !gun->free && fieldFloatOr(gun, f.spiker, 0.f))
         {
-            statsf[hand == HAND_MAIN ? STAT_MVR_SLIDE_GRAB : STAT_MVR_SLIDE_GRAB_OFF] = 2.f;
+            statsf[hand == HAND_MAIN ? STAT_MVR_SLIDE_GRAB : STAT_MVR_SLIDE_GRAB_OFF] =
+                fieldFloatOr(gun, f.spiker_mag_grab, 0.f) ? 3.f : fieldFloatOr(gun, f.nail_pull, 0.f) ? 2.f : 0.f;
         }
     }
 
@@ -859,6 +861,12 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     };
     statsi[STAT_QVR_CARRYMAIN] = carried(f.mainhand_held);
     statsi[STAT_QVR_CARRYOFF] = carried(f.offhand_held);
+    const int shellHand = fieldFloatOr(ent, f.flak_held_main, 0.f) != 0.f ? STAT_QVR_CARRYMAIN : STAT_QVR_CARRYOFF;
+    if(!statsi[shellHand])
+    {
+        statsi[shellHand] = carried(f.flak_held);
+    }
+
     const int grenadeHand = fieldFloatOr(ent, f.gren_held_main, 0.f) != 0.f ? STAT_QVR_CARRYMAIN : STAT_QVR_CARRYOFF;
     if(!statsi[grenadeHand])
     {
@@ -886,6 +894,13 @@ extern "C" void VR_CalcStats(client_t* client, int* statsi, float* statsf)
     {
         // The nail magazine is held by the hand opposite the gun that owns it.
         edict_t* const owner = mag->v.owner ? PROG_TO_EDICT(mag->v.owner) : nullptr;
+        // The counter and the hand renderer both need the same physical magazine.
+        if(owner && fieldFloatOr(mag, f.spiker, 0.f))
+        {
+            const int hand = owner == entityField(ent, f.nail_main) ? STAT_QVR_CARRYOFF : STAT_QVR_CARRYMAIN;
+            if(!statsi[hand] && (owner == entityField(ent, f.nail_main) || owner == entityField(ent, f.nail_off)))
+                statsi[hand] = carried(f.nail_mag);
+        }
         if(owner && owner == entityField(ent, f.nail_main))
         {
             statsi[STAT_MVR_HELD_MAG_OFF] = magazineStat(mag, f.nail_rounds);

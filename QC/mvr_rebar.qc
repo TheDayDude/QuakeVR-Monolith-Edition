@@ -22,6 +22,7 @@ void(float to_pouch) MVR_ReturnRebar =
         setorigin(self.rebar_bundle, self.rebar_bundle.origin);
     } else {
         self.ammo_nails += 10*self.rebar_bundle.count;
+        if (to_pouch) MVR_AmmoPouchSound();
         remove(self.rebar_bundle);
     }
     self.rebar_bundle = world;
@@ -60,9 +61,10 @@ void() MVR_RebarFrame =
         MVR_RebarPose(0);
         return;
     }
-    makevectors(self.handrot);
-    if (self.mvr_using_offhand) v_right = -v_right;
-    vector delta = self.offhandpos-self.handpos;
+    vector handlePos = MVR_ReloadOrigin(self.mvr_using_offhand);
+    makevectors(MVR_ReloadAngles(self.mvr_using_offhand));
+    if (MVR_ReloadMirrored(self.mvr_using_offhand)) v_right = -v_right;
+    vector delta = self.offhandpos-handlePos;
     vector feed = 0.55*(v_forward*16 + v_right*7 + v_up);
     vector handle = 0.55*(v_forward*19 - v_right*8 - v_up*2);
     float holster_used = self.mvr_holster_used & (self.mvr_using_offhand ? 2 : 1);
@@ -88,7 +90,9 @@ void() MVR_RebarFrame =
         setorigin(self.rebar_bundle,self.offhandpos);
         float loose = self.rebar_bundle.classname == "mvr_loose_rebar";
         float can_load = loose ? self.rebar_rounds < 6 : !self.rebar_rounds && !self.rebar_live;
-        if (grasp && can_load && vlen(delta-feed) < 4) {
+        float distance = vlen(delta-feed);
+        if (grasp && can_load && distance < 5.5) MVR_LoadHover(!self.mvr_using_offhand);
+        if (grasp && can_load && distance < 4) {
             self.rebar_rounds += self.rebar_bundle.count;
             remove(self.rebar_bundle);
             self.rebar_bundle = world;
@@ -106,7 +110,7 @@ void() MVR_RebarFrame =
         } else if (self.rebar_pull == 1 && progress >= 1) {
             self.rebar_pull = 2;
             if (self.rebar_live) {
-                MVR_EjectRebar(self.handpos + 0.55*(10*v_forward + 5*v_right + 5*v_up),
+                MVR_EjectRebar(handlePos + 0.55*(10*v_forward + 5*v_right + 5*v_up),
                     70*v_up + 45*v_right);
                 self.rebar_live = 0;
             }

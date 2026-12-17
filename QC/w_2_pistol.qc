@@ -121,6 +121,7 @@ void() weaponanim_reloadpistol =
 	if (self.think == weaponanim_reloadpistol_loop) 
 		return;
 	
+	if (cvar("mvr_limited_pistol_ammo") && self.mvr_pistol_reserve <= 0) return;
 	Drop_PistolMag();
 	
 	self.pistol_lastreload_time = time;
@@ -146,7 +147,13 @@ void() weaponanim_reloadpistol_loop =
 		
 	if (self.weaponframe >= 59)
 	{
-		self.pistol_ammo_count = 10; //RESET ammo
+        if (self.weaponreload_perc > 0) {
+            if (cvar("mvr_limited_pistol_ammo")) {
+                float added = min(max(0, 10 - self.pistol_ammo_count), self.mvr_pistol_reserve);
+                self.pistol_ammo_count += added;
+                self.mvr_pistol_reserve -= added;
+            } else self.pistol_ammo_count = 10;
+        }
 		self.weaponreload_perc = 0;
 	}
 	else	self.weaponreload_perc = min(self.weaponreload_perc + 1/24, 1);

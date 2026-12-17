@@ -203,7 +203,7 @@ void()	knight_die6	=[	$death6,	knight_die7	] {}
 void()	knight_die7	=[	$death7,	knight_die8	] {}
 void()	knight_die8	=[	$death8,	knight_die9	] {}
 void()	knight_die9	=[	$death9,	knight_die10] {}
-void()	knight_die10=[	$death10,	SUB_Null	] {}
+void()	knight_die10=[	$death10,	SUB_Null	] {MVR_CorpseReady("rag/progs/knight_qbj_corpse.mdl");}
 
 
 void()	knight_dieb1	=[	$deathb1,	knight_dieb2	] {if (knight_checkgib()) return;}
@@ -216,7 +216,7 @@ void()	knight_dieb7	=[	$deathb7,	knight_dieb8	] {}
 void()	knight_dieb8	=[	$deathb8,	knight_dieb9	] {}
 void()	knight_dieb9	=[	$deathb9,	knight_dieb10	] {}
 void()	knight_dieb10 = [	$deathb10,	knight_dieb11	] {}
-void()	knight_dieb11 = [	$deathb11,	SUB_Null		] {}
+void()	knight_dieb11 = [	$deathb11,	SUB_Null		] {MVR_CorpseReady("rag/progs/knight_qbj_corpse.mdl");}
 
 float() knight_checkgib =
 {
@@ -234,6 +234,8 @@ void() knight_die =
     MVR_DropMelee(MVR_MACE);
 	// check for gib
 	if (knight_checkgib()) return;
+
+	MVR_SetCorpseModel("progs/knight_qbj_corpse.mdl");
 	
 	// regular death
 	sound (self, CHAN_VOICE, "knight/kdeath.wav", 1, ATTN_NORM);
@@ -308,6 +310,8 @@ void() monster_knight =
 		return;
 	}
 	precache_model ("progs/knight_qbj.mdl");
+	precache_model ("progs/knight_qbj_corpse.mdl");
+	precache_model ("rag/progs/knight_qbj_corpse.mdl");
 	precache_model ("progs/gibs/gibhead_knight.mdl");
 	
 	self.invokedmodel = "progs/fx/invoked_knight.mdl";

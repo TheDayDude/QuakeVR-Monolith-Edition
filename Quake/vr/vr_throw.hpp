@@ -65,7 +65,7 @@ void sample(int hand, double time, const Motion& handMotion, const Motion& contr
 // Time of the newest sample (0 without any).
 [[nodiscard]] double latestTime(int hand);
 
-// Replaces the controller grips of `t` with the analog release detection (vr_throw_release),
+// Applies toggle grips (vr_weapon_grip_mode) or analog release detection (vr_throw_release)
 // before they become keys; remembers when each hand let go.
 void filterGrips(TrackingState& t);
 

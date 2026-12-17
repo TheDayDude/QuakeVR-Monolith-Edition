@@ -317,8 +317,11 @@ void() multi_touch =
 		return;
 	}
 	
-	// if the trigger has an angles field, check player's facing direction
-	if (self.movedir != '0 0 0')
+	// QBJ3 hub entrance cards show map details or completion status.
+	// Let tracked players read them anywhere inside the label volume.
+	if (self.movedir != '0 0 0' &&
+		!((other.vrbits0 & MVR_TRACKED) && mapname == "start" &&
+		  self.mapvar_message && self.message && self.message2 && !self.target))
 	{
 		makevectors (other.v_angle);
 		if (v_forward * self.movedir < self.distance)

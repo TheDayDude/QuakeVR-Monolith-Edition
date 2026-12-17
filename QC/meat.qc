@@ -133,6 +133,7 @@ entity(string gibname, vector vel) ThrowGib =
 	gib.movetype = MOVETYPE_BOUNCE;
 	
 	gib.type = "gib";
+	MVR_PhysicalGib(gib);
 	
 	return gib;
 }
@@ -161,10 +162,28 @@ void(string gibname, float dm) ThrowHead =
 }
 
 
+void(string headmdl, float dm) MVR_FinishGibs =
+{
+	if (self.mvr_pop_head)
+    {
+        MVR_HeadBurst(self.mvr_head_impact, normalize(self.inflictor_relativeorigin));
+        setmodel(self, string_null);
+        self.solid = SOLID_NOT;
+        self.takedamage = DAMAGE_NO;
+        self.nextthink = time + 0.1;
+    }
+    else if (headmdl != "NULL")
+		ThrowHead(headmdl, dm);
+
+	self.think = SUB_Remove;
+}
+
 // Gib & GibSpray are split up since some monsters play special gib sounds (zombies/players)
 void(string headmdl, float dm) GibSpray =
 {
 	float r;
+    if (MVR_BleedsRed(self) && cvar("vr_gore"))
+        particle2(self.origin, normalize(self.inflictor_relativeorigin) * 7, 41, 25);
 
 	// Shambler-specific gib handling
 	if (headmdl == "progs/gibs/gibhead_shambler.mdl" || headmdl == "progs/gibs/gib_shambler_6.mdl")
@@ -207,16 +226,15 @@ void(string headmdl, float dm) GibSpray =
 
 	self.customflags |= CFL_GIBBED;
 
-	if (headmdl != "NULL")
-		ThrowHead(headmdl, dm);
-
-	self.think = SUB_Remove;
+	MVR_FinishGibs(headmdl, dm);
 }
 
 
 void(string headmdl, float dm) GibSprayConc =
 {
 	float r;
+    if (MVR_BleedsRed(self) && cvar("vr_gore"))
+        particle2(self.origin, normalize(self.inflictor_relativeorigin) * 7, 41, 25);
 
 	ThrowGib ("progs/gibs/gib_gen_1.mdl", GibVelocityComplete(self, dm));
 	ThrowGib ("progs/gibs/gib_gen_2.mdl", GibVelocityComplete(self, dm));
@@ -241,9 +259,7 @@ void(string headmdl, float dm) GibSprayConc =
 
 	self.customflags |= CFL_GIBBED;
 
-	if (headmdl != "NULL")
-		ThrowHead (headmdl, dm);
-	self.think = SUB_Remove;
+	MVR_FinishGibs(headmdl, dm);
 }
 
 void(string headmdl, float dm) Gib =

@@ -157,9 +157,9 @@ void() KnightFrame =
     if (!active || self.health <= 0) return;
 
     float main_pressed = self.button0 && !self.attackpressed;
-    if (main) KnightHand(FALSE, self.weapon, main_pressed, off_pressed, eject_pressed & 1048576);
+    if (main) KnightHand(FALSE, self.weapon, main_pressed, off_pressed, eject_pressed & MVR_SecondaryMask(FALSE));
     if (vr && carried && KnightWeapon(carried.weapon))
-        KnightHand(TRUE, carried.weapon, off_pressed, main_pressed, eject_pressed & 524288);
+        KnightHand(TRUE, carried.weapon, off_pressed, main_pressed, eject_pressed & MVR_SecondaryMask(TRUE));
     if (self.knight_dot && self.weapon != WID_QUAD && self.weapon2 != WID_QUAD) {
         remove(self.knight_dot);
         self.knight_dot = world;
@@ -212,6 +212,7 @@ float(float grip,float trigger,float pressed,vector palm,vector hand,vector pump
 
 void(float off, float id, float fire, float pressed, float eject_pressed) KnightHand =
 {
+    if (!MVR_ReloadReady(off)) return;
     float main = !off;
     float vr = self.vrbits0 & MVR_TRACKED;
     entity carried = self.mvr_offweapon;
@@ -225,9 +226,10 @@ void(float off, float id, float fire, float pressed, float eject_pressed) Knight
     float grasp_pressed = grasp && !(self.vrbits0 & (main ? 4 : 16));
     float hotspot = main ? self.offhand_hotspot : self.mainhand_hotspot;
     vector support = main ? self.offhandpos : self.handpos;
-    makevectors(vr ? (main ? self.handrot : self.offhandrot) : self.v_angle);
-    if (!main) v_right = -v_right;
-    vector hand = vr ? (main ? self.handpos : self.offhandpos) : self.origin+self.view_ofs;
+    vector rot = vr ? MVR_ReloadAngles(off) : self.v_angle;
+    makevectors(rot);
+    if (MVR_ReloadMirrored(off)) v_right = -v_right;
+    vector hand = vr ? MVR_ReloadOrigin(off) : self.origin+self.view_ofs;
     float model_factor = vr ? (k == 2 ? 0.55 : k == 1 ? 0.65 : 0.70) : 1;
     vector feed = hand+model_factor*(v_forward*(k == 2 ? 18 : 5) + v_up*(k == 2 ? 10 : -1));
     vector well = hand+model_factor*((k ? 7.35 : 6)*v_forward + (k ? 1.4 : 2.8)*v_up);
@@ -238,7 +240,7 @@ void(float off, float id, float fire, float pressed, float eject_pressed) Knight
     vector muzzle = trace_endpos;
     if (eject_pressed && k != 2 && !(self.knight_ready[k] & 4)) {
         entity mag = KnightUnseatMag(id);
-        mag.angles = main ? self.handrot : self.offhandrot;
+        mag.angles = rot;
         KnightDropMag(mag,well,(main ? self.handvel : self.offhandvel)-30*v_up,
             main ? self.handavel : self.offhandavel);
     } else if (vr && helper_free && !helper_busy) {
@@ -252,8 +254,14 @@ void(float off, float id, float fire, float pressed, float eject_pressed) Knight
         } else if (self.knight_part) {
             setorigin(self.knight_part,support);
             self.knight_part.angles = main ? self.offhandrot : self.handrot;
-            if (!(self.knight_part.button0 ? helper : grasp)) KnightClearReload();
-            else if (vlen(support-feed)<5 && self.knight_loaded[2]<4) {
+            float holding = self.knight_part.button0 ? helper : grasp;
+            float distance = vlen(support-feed);
+            float can_load = self.knight_loaded[2] < 4;
+            if (holding && can_load && distance < 6.5) MVR_LoadHover(main);
+            if (!holding) {
+                if (hotspot == 12) MVR_AmmoPouchSound();
+                KnightClearReload();
+            } else if (can_load && distance < 5) {
                 self.knight_loaded[2]++;
                 sound(self,CHAN_ITEM,"mmml/silo_load.wav",.65,ATTN_NORM);
                 remove(self.knight_part);
@@ -279,6 +287,10 @@ void(float off, float id, float fire, float pressed, float eject_pressed) Knight
     float pose = k == 2 ? 0 : ((self.knight_ready[k] & 4) ? 5 : 0) + self.knight_bolt_pose;
     if (main) self.weaponframe = pose;
     else self.weaponframe2 = carried.frame = pose;
+    if (MVR_Carrying(off)) {
+        if (main) self.currentammo = self.knight_loaded[k];
+        return;
+    }
     makevectors(vr ? (main ? self.shotrot : self.offshotrot) : self.v_angle);
     vector dir = v_forward;
     if (k == 2) {

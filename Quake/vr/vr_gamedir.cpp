@@ -1092,6 +1092,8 @@ char relitPath[MAX_QPATH * 2]; // VR_ModelFile's answer: valid until its next ca
 
 extern "C" const char* VR_ModelFile(const char* name)
 {
+    // Corpse rigs use the original MDL topology even when the living monster uses an MD3.
+    if(!strncmp(name, "rag/progs/", 10)) { return name + 4; }
     if(!qvr::vr_relit_maps.value || strncmp(name, "maps/", 5) != 0)
     {
         return name;

@@ -413,11 +413,11 @@ struct Pose
     glm::quat rot{1.f, 0.f, 0.f, 0.f}; // model axes to the world: x the beam, y left, z up
 };
 
-// Where the torch is clipped on a gun (findGunSpot): metres under the line the gun aims along, or beside it.
+// Where the torch is clipped on a gun (findGunSpot): height above the weapon aim line in metres.
 struct GunSpot
 {
-    float down{0.045f};
-    float out{0.f};
+    float height{0.035f};
+    const glm::vec3* modelCenter{nullptr};
 };
 
 struct State
@@ -753,34 +753,34 @@ struct GripAdjust
     return hue::color(vr_flashlight_hue, CLAMP(0.f, vr_flashlight_saturation.value, 1.f), 1.f);
 }
 
-constexpr float lensBack = 0.01f; // metres the lens is behind a gun's muzzle
+constexpr float lensForward = 0.005f; // metres ahead of the muzzle
 
 // Each gun's spot for the torch (findGunSpot), by model name and size.
 ankerl::unordered_dense::map<za::String, GunSpot> gunSpots;
 
-// Where the torch goes on a gun (metres from the line the gun aims along to the torch's axis): under it (`down`) or,
-// when the gun's underside there goes too deep (a super nailgun's drum), beside it on the side away from the body
-// (`out`). Found from the drawn gun's surface at rest (its first frame: points over each triangle, 5 mm apart or
-// closer) over the torch's length, the lens 1 cm behind the muzzle: under, the lowest of those within its reach
-// sideways; beside, the outermost within its reach up and down; each with the torch's radius there and 3 mm. Under
-// at least 4.5 cm, beside at least 3.5; under unless beside is nearer by 2 cm. Once per gun model and size (the
-// weapons' scale), cached.
+// Fit the rail height to the upper surface within the flashlight footprint.
 [[nodiscard]] GunSpot findGunSpot(const view::WeaponMount& m)
 {
-    // The gun's own view entity: the one drawing its model, mirrored as it is, nearest the hand.
-    const view::ViewEntity* gun = nullptr;
-    float nearest = 1e9f;
-    for(int i = 0; i < cl_numvisedicts; i++)
+    // Lamp centres in the resting view models. Positive Y is left and mirrors with the weapon.
+    static constexpr struct
     {
-        const view::ViewEntity* ve = view::find(cl_visedicts[i]);
-        if(ve && ve->ent.model == m.model && ve->mirrored == m.mirrored)
+        const char* model;
+        glm::vec3 center;
+    } mounts[] = {
+        {"progs/v_mvrpistol.mdl", {5.9f, 0.f, 1.52f}},
+        {"progs/v_mvrflak.mdl", {5.5f, 1.34f, 2.0f}},
+        {"progs/v_spiker.mdl", {2.6f, 1.35f, 2.7f}},
+        {"progs/v_mvrnail.mdl", {8.6f, 1.25f, 1.6f}},
+        {"progs/v_mvrrebar.mdl", {14.4f, 0.f, -2.03f}},
+        {"progs/v_mvrgren.mdl", {12.9f, 0.f, 3.28f}},
+        {"progs/v_quadlauncher.mdl", {6.8f, 0.f, 1.97f}},
+    };
+    const view::ViewEntity* gun = m.entity;
+    for(const auto& mount : mounts)
+    {
+        if(gun && !q_strcasecmp(m.model->name, mount.model))
         {
-            const float d = glm::distance(glm::vec3{ve->ent.origin[0], ve->ent.origin[1], ve->ent.origin[2]}, m.pos);
-            if(d < nearest)
-            {
-                nearest = d;
-                gun = ve;
-            }
+            return {0.f, &mount.center};
         }
     }
     if(!gun || m.model->type != mod_alias)
@@ -789,12 +789,11 @@ ankerl::unordered_dense::map<za::String, GunSpot> gunSpots;
     }
     ankerl::unordered_dense::map<za::String, GunSpot>& cache = gunSpots;
     const float size = glm::distance(view::modelPoint(*gun, glm::vec3{0.f}), view::modelPoint(*gun, glm::vec3{1.f, 0.f, 0.f}));
-    const za::String key = za::String{m.model->name} + va("/%.4f", size);
+    const za::String key = za::String{m.model->name} + va("/%.4f/%d/%d", size, m.slot, int(m.mirrored));
     if(const auto it = cache.find(key); it != cache.end())
     {
         return it->second;
     }
-    const double started = Sys_DoubleTime();
     glm::vec3 fwd, right, up;
     hands::angleVectors(m.rot, fwd, right, up);
     const glm::vec3 outward = right * (m.mirrored ? -1.f : 1.f);
@@ -813,9 +812,9 @@ ankerl::unordered_dense::map<za::String, GunSpot> gunSpots;
         const glm::vec3 p{t.v[0] * hdr->scale[0] + hdr->scale_origin[0], t.v[1] * hdr->scale[1] + hdr->scale_origin[1],
             t.v[2] * hdr->scale[2] + hdr->scale_origin[2]};
         const glm::vec3 d = (view::modelPoint(*gun, p) - m.muzzle) * u2m;
-        return glm::vec3{-glm::dot(d, fwd) - lensBack, glm::dot(d, outward), glm::dot(d, up)};
+        return glm::vec3{-glm::dot(d, fwd) + lensForward, glm::dot(d, outward), glm::dot(d, up)};
     };
-    float down = 0.045f, side = 0.035f;
+    GunSpot spot;
     const float front = torchFront() + 0.003f, length = torchBack();
     // The torch's axis from its lens (a lens off the axis), in these axes: gunPose turns its +z outward and its +y up
     // (down when mirrored).
@@ -837,26 +836,11 @@ ankerl::unordered_dense::map<za::String, GunSpot> gunSpots;
                 const float r = torchRadius(q.x) + 0.003f;
                 if(za::abs(q.y - y0) < r)
                 {
-                    down = za::max(down, r - q.z + z0);
-                }
-                if(za::abs(q.z - z0) < r)
-                {
-                    side = za::max(side, q.y + r - y0);
+                    spot.height = za::max(spot.height, q.z + r - z0);
                 }
             }
         }
     }
-    GunSpot spot;
-    if(side + 0.02f < down)
-    {
-        spot = {0.f, side};
-    }
-    else
-    {
-        spot = {down, 0.f};
-    }
-    Con_DPrintf("flashlight: %s: under it %.1f cm, beside it %.1f cm: %s (%.1f ms)\n", m.model->name, down * 100.f,
-        side * 100.f, spot.out > 0.f ? "beside" : "under", (Sys_DoubleTime() - started) * 1000.0);
     cache.emplace(key, spot);
     return spot;
 }
@@ -894,22 +878,26 @@ struct GunMountOwn
     return view::weaponMount(hand, m) && canClipOn(m);
 }
 
-// Clipped on the gun, parallel to its barrel (round 21; before, hanging below like a foregrip): the lens a little behind
-// the muzzle, the tube's axis just under the gun or beside it (findGunSpot; vr_flashlight_gun_forward, _up and _out move
-// it, and the weapon's own Torch Forward, Up and Out), running back along the gun, its switch out to the side (away from
-// the body), the beam where the gun aims; turned about its middle by the weapon's own Torch Pitch, Yaw and Roll.
+// Use the same mount for the drawn lamp, preview and snap zone.
 [[nodiscard]] Pose gunPose(const view::WeaponMount& m, const GunSpot& spot)
 {
     glm::vec3 fwd, right, up;
     hands::angleVectors(m.rot, fwd, right, up);
     const float out = m.mirrored ? -1.f : 1.f; // away from the body: right for the main hand
     const GunMountOwn own = gunMountOwn(m);
-    const glm::vec3 lens = m.muzzle + (fwd * (-lensBack + vr_flashlight_gun_forward.value + own.move.x) +
-                                          up * (vr_flashlight_gun_up.value + own.move.y - spot.down) +
-                                          right * (out * (spot.out + vr_flashlight_gun_out.value + own.move.z))) *
-                                          units::metresToUnits();
     Pose p = poseFromAxes(glm::vec3{0.f}, fwd, up * out, right * out);
-    p.pos = lens - p.rot * (shape().lens * units::worldScale());
+    if(spot.modelCenter)
+    {
+        p.pos = view::modelPoint(*m.entity, *spot.modelCenter);
+    }
+    else
+    {
+        const glm::vec3 lens = m.muzzle + (fwd * lensForward + up * spot.height) * units::metresToUnits();
+        p.pos = lens - p.rot * (shape().lens * units::worldScale());
+    }
+    p.pos += (fwd * (vr_flashlight_gun_forward.value + own.move.x) +
+              up * (vr_flashlight_gun_up.value + own.move.y) +
+              right * (out * (vr_flashlight_gun_out.value + own.move.z))) * units::metresToUnits();
     // Turned about its middle (the pose's origin): about the gun's up (yaw; +left), its right (pitch; +up) and the beam
     // (roll; +the top to the right), the yaw and roll mirrored to go out from the body.
     const glm::quat turn = glm::angleAxis(glm::radians(-own.turn.y * out), up) * glm::angleAxis(glm::radians(own.turn.x), right) *

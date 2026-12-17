@@ -46,6 +46,7 @@ void(entity targ, entity attacker, float dmgtype) Killed =
 	
 	self.enemy = attacker;
 	self.deadflag = DEAD_DYING;
+	self.mvr_death_velocity = self.velocity;
 
 	if (!(self.flags & FL_MONSTER))
 		self.takedamage = DAMAGE_NO;
@@ -82,6 +83,7 @@ void(entity targ, entity attacker, float dmgtype) Killed =
 		if (self.flags & FL_SWIM2)
 			self.flags = self.flags - FL_SWIM2;
 
+		MVR_DeathGore();
 		killed_monster();	// bump the monster counter
 		monster_death_use();
 	}
@@ -111,6 +113,8 @@ wipes the chain.
 */
 
 entity	multi_ent;
+.float mvr_multi_head, mvr_multi_direct;
+.vector mvr_multi_impact;
 
 void() ClearMultiDamage =
 {
@@ -126,7 +130,8 @@ void(float dmgtype = 0) ApplyMultiDamage =
 	while (head) {
 		//bprint(ftos(head.multi_dmg));
 		//bprint("\n");
-		T_Damage (head, self, self, head.multi_dmg, dmgtype);
+		T_Damage (head, self, self, head.multi_dmg, dmgtype, 0,
+            head.mvr_multi_direct ? 1 + (head.mvr_multi_head * 2 > head.mvr_multi_direct) : 0, head.mvr_multi_impact);
 		head.multi_dmg = 0;
 		head = head.multidmg_chain;
 	}
@@ -176,7 +181,13 @@ float(entity attacker, entity target, vector impact) MVR_HeadshotMultiplier =
     return 1;
 }
 
-void(entity hit, float damage) AddMultiDamage =
+void(entity target, entity inflictor, entity attacker, float damage, vector at, float dmgtype = 0) MVR_DirectDamage =
+{
+    float multiplier = MVR_HeadshotMultiplier(attacker, target, at);
+    T_Damage(target, inflictor, attacker, damage * multiplier, dmgtype, 0, multiplier, at);
+}
+
+void(entity hit, float damage, float multiplier = 0, vector impact = '0 0 0') AddMultiDamage =
 {
 	local entity head;
 	
@@ -188,6 +199,7 @@ void(entity hit, float damage) AddMultiDamage =
 		// start the chain
 		head = multi_ent = hit;
 		head.multidmg_chain = world;
+		head.mvr_multi_direct = head.mvr_multi_head = 0;
 		head.multi_dmg = 0;	// in case of stale values
 	}
 	
@@ -204,13 +216,23 @@ void(entity hit, float damage) AddMultiDamage =
 			hit.multidmg_chain = multi_ent;
 			multi_ent = hit;
 			head = hit;
+			head.mvr_multi_direct = head.mvr_multi_head = 0;
 			head.multi_dmg = 0;	// in case of stale values
 		}
 	}
 	else
 		head = multi_ent;
 	
-	head.multi_dmg += damage;	
+	if (multiplier)
+    {
+        // Compare pellet damage before the head multiplier biases the result.
+        head.mvr_multi_direct += damage / multiplier;
+        if (multiplier > 1)
+            head.mvr_multi_head += damage / multiplier;
+        if (multiplier > 1 || !head.mvr_multi_head)
+            head.mvr_multi_impact = impact;
+    }
+    head.multi_dmg += damage;
 }
 
 
@@ -444,13 +466,13 @@ now wrapped around T_DamageApply so that zapped/axe flags always get cleared
 even if the target resisted the damage
 ============
 */
-void(entity targ, entity inflictor, entity attacker, float damage, float dmgtype = 0, float suppress_push = 0) T_Damage =
+void(entity targ, entity inflictor, entity attacker, float damage, float dmgtype = 0, float suppress_push = 0, float hit_zone = 0, vector impact = '0 0 0') T_Damage =
 {
-	T_DamageApply(targ, inflictor, attacker, damage, dmgtype, suppress_push);
+	T_DamageApply(targ, inflictor, attacker, damage, dmgtype, suppress_push, hit_zone, impact);
 	targ.customflags = not(targ.customflags, CFL_AXEHITME | CFL_ZAPPED);
 }
 
-void(entity targ, entity inflictor, entity attacker, float damage, float dmgtype = 0, float suppress_push = 0) T_DamageApply =
+void(entity targ, entity inflictor, entity attacker, float damage, float dmgtype = 0, float suppress_push = 0, float hit_zone = 0, vector impact = '0 0 0') T_DamageApply =
 {
 	vector	dir;
 	entity	oldself;
@@ -583,6 +605,14 @@ void(entity targ, entity inflictor, entity attacker, float damage, float dmgtype
 	// do the damage
 	
 	//bprint3("doing ", ftos(take), " damage\n");
+    if (take > 0 && targ.health > 0 && MVR_BleedsRed(targ) && cvar("vr_gore"))
+    {
+        vector at = hit_zone ? impact : BoundsCenter(targ);
+        vector incoming = inflictor == attacker ? at - BoundsCenter(attacker) : inflictor.velocity;
+        if (!vlen(incoming)) incoming = at - inflictor.origin;
+        float kind = (dmgtype & DMGTYPE_EXPLOSION) ? 2 : ((dmgtype & DMGTYPE_MELEE) ? 3 : 0);
+        particle2(at, normalize(incoming) * 7, 40, kind * 1000 + min(999, take));
+    }
 	targ.health = ceil(targ.health - take);	// be an integer dammit
 	
 	// already dying, so just accumulate damage for a gib check
@@ -600,7 +630,9 @@ void(entity targ, entity inflictor, entity attacker, float damage, float dmgtype
 	
 	if (targ.health <= 0)
 	{
-		targ.dmgtype_death = dmgtype;
+		targ.mvr_pop_head = hit_zone > 1 && MVR_BleedsRed(targ) && cvar("vr_gore") && cvar("vr_decap") && cvar("vr_ragdoll");
+        targ.mvr_head_impact = impact;
+        targ.dmgtype_death = dmgtype;
 		Killed (targ, attacker, dmgtype);
 		return;
 	}

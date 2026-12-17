@@ -5,7 +5,7 @@
 .float mvr_slide_travel;
 .float mvr_pistol_reserve, mvr_seated_rounds, mvr_mag_off;
 .float mvr_pistol_offpressed, mvr_pistol_anim_end;
-.float mvr_grabbing_offhand;
+.float mvr_grabbing_offhand, mvr_received_pistol_ammo;
 .vector vr_spin;
 .entity mvr_mag, nail_main, nail_off, nail_mag;
 .entity mvr_pistol_round[2];
@@ -88,10 +88,11 @@ void(float off, entity round) MVR_HoldPistolRound =
     setorigin(round, off ? self.offhandpos : self.handpos);
 }
 
-float(entity gun, vector delta) MVR_ReturnPistolRound =
+float(entity gun, vector delta, float load) MVR_ReturnPistolRound =
 {
     float chamber = MVR_PistolHasRound(gun);
     if (!chamber && vlen(delta - (v_forward*2.6 + v_up*4)) < 3) {
+        if (!load) return TRUE;
         gun.pistol_ammo_count = 1;
         if (gun.mvr_pistol_phase == MVR_NEEDS_SLIDE) {
             gun.pistol_ammo_count += gun.mvr_seated_rounds;
@@ -102,11 +103,13 @@ float(entity gun, vector delta) MVR_ReturnPistolRound =
     if (gun.mvr_pistol_phase == MVR_NO_MAG || vlen(delta + v_up*2) >= 3) return FALSE;
     if (chamber) {
         if (gun.pistol_ammo_count >= 11) return FALSE;
-        gun.pistol_ammo_count++;
+        if (load) gun.pistol_ammo_count++;
     } else {
         if (gun.mvr_seated_rounds >= 10) return FALSE;
-        gun.mvr_seated_rounds++;
-        gun.mvr_pistol_phase = MVR_NEEDS_SLIDE;
+        if (load) {
+            gun.mvr_seated_rounds++;
+            gun.mvr_pistol_phase = MVR_NEEDS_SLIDE;
+        }
     }
     return TRUE;
 }
@@ -116,6 +119,7 @@ void(float off, entity gun, float free) MVR_PistolRoundHand =
     vector palm = off ? self.offhandpos : self.handpos;
     float grip = off ? 2 : 8;
     entity round = self.mvr_pistol_round[off];
+    if (gun && !MVR_ReloadReady(!off)) gun = world;
     if (!round) {
         if (free && !(self.mvr_holster_used & (off ? 1 : 2)) &&
             (self.vrbits0 & grip) && !(self.vrbits0 & (grip*2))) {
@@ -128,20 +132,28 @@ void(float off, entity gun, float free) MVR_PistolRoundHand =
     setorigin(round, palm);
     round.angles = off ? self.offhandrot : self.handrot;
     round.angles_x = -round.angles_x;
-    if (free && (self.vrbits0 & grip)) return;
+    if (free && (self.vrbits0 & grip)) {
+        if (gun && (off ? self.offhand_hotspot : self.mainhand_hotspot) != 12) {
+            makevectors(MVR_ReloadAngles(!off));
+            vector hover_delta = palm - MVR_ReloadOrigin(!off);
+            if (MVR_ReturnPistolRound(gun, hover_delta, FALSE)) MVR_LoadHover(off);
+        }
+        return;
+    }
     self.mvr_pistol_round[off] = world;
 
     if (free) {
         float hotspot = off ? self.offhand_hotspot : self.mainhand_hotspot;
         if (hotspot == 12) {
             self.mvr_pistol_reserve++;
+            MVR_AmmoPouchSound();
             remove(round);
             return;
         }
         if (gun) {
-            makevectors(off ? self.handrot : self.offhandrot);
-            vector delta = palm - (off ? self.handpos : self.offhandpos);
-            if (MVR_ReturnPistolRound(gun, delta)) {
+            makevectors(MVR_ReloadAngles(!off));
+            vector delta = palm - MVR_ReloadOrigin(!off);
+            if (MVR_ReturnPistolRound(gun, delta, TRUE)) {
                 if (off) self.currentammo = gun.pistol_ammo_count;
                 sound(self, CHAN_ITEM, "pistol/deadlock_reload.wav", 0.35, ATTN_NORM);
                 remove(round);
@@ -219,24 +231,41 @@ void(float off) MVR_GrabWeapon =
     if (self.weapon == id) self.mvr_gripped_main = id;
 }
 
+entity(vector palm) MVR_NearbyPistolMag =
+{
+    float reach = 12;
+    entity best = world;
+    for (entity loose = world; (loose = find(loose, classname, "mvr_loose_pistolmag"));) {
+        float dist = vlen(loose.origin - palm);
+        if (!loose.fg_state && dist < reach && MVR_TraceGrabPoint(palm, loose.origin, TRUE)) {
+            best = loose;
+            reach = dist;
+        }
+    }
+    if (best) best.wait = 1;
+    return best;
+}
+
 void(float off, entity gun, float helper_free) MVR_PistolHand =
 {
-    vector pos = off ? self.offhandpos : self.handpos;
-    vector rot = off ? self.offhandrot : self.handrot;
+    if (gun && !MVR_ReloadReady(off)) return;
+    vector pos = MVR_ReloadOrigin(off);
+    vector rot = MVR_ReloadAngles(off);
+    float mirrored = MVR_ReloadMirrored(off);
     vector support = off ? self.handpos : self.offhandpos;
     float grip = off ? 8 : 2;
     float grasp = self.vrbits0 & grip;
     float hotspot = off ? self.mainhand_hotspot : self.offhand_hotspot;
     float trigger = off ? self.button0 : self.button3;
     float pressed = trigger && !gun.mvr_slide_down;
-    gun.mvr_slide_down = trigger;
-    float eject = !!(self.vrbits0 & (off ? 524288 : 1048576));
+    if (gun) gun.mvr_slide_down = trigger;
+    float eject = !!(self.vrbits0 & MVR_SecondaryMask(off));
     float eject_pressed = eject && !gun.mvr_eject_down;
-    gun.mvr_eject_down = eject;
+    if (gun) gun.mvr_eject_down = eject;
 
     makevectors(rot);
     vector delta = support - pos;
-    if (eject_pressed && gun.mvr_pistol_phase != MVR_NO_MAG) {
+    if (gun && eject_pressed && gun.mvr_pistol_phase != MVR_NO_MAG) {
         float chamber = MVR_PistolHasRound(gun);
         float rounds = gun.mvr_pistol_phase == MVR_NEEDS_SLIDE ? gun.mvr_seated_rounds : gun.pistol_ammo_count - chamber;
         entity ejected = spawn();
@@ -260,12 +289,12 @@ void(float off, entity gun, float helper_free) MVR_PistolHand =
         return;
     }
 
-    if (!helper_free || grasp || vlen(delta) > 14) {
+    if (gun && (!helper_free || grasp || vlen(delta) > 14)) {
         if (gun.mvr_slide_back) MVR_FeedPistol(gun);
         gun.mvr_slide_grab = gun.mvr_slide_back = FALSE;
     }
     // A released slide returns under spring tension.
-    if (!gun.mvr_slide_grab)
+    if (gun && !gun.mvr_slide_grab)
         gun.mvr_slide_travel = max(0, gun.mvr_slide_travel - frametime * 18);
     if (!helper_free) return;
 
@@ -274,8 +303,10 @@ void(float off, entity gun, float helper_free) MVR_PistolHand =
         vector from_well = delta + v_up * (3*0.38);
         MVR_PositionPistolMag(off);
         if (vlen(delta) > 8) self.mvr_mag.wait = 0;
-        if (!self.mvr_mag.wait && !eject && gun.mvr_pistol_phase == MVR_NO_MAG &&
-            grasp && vlen(from_well) < 7) {
+        float eligible = gun && !self.mvr_mag.wait && !eject && gun.mvr_pistol_phase == MVR_NO_MAG && grasp;
+        float distance = vlen(from_well);
+        if (eligible && distance < 8) MVR_LoadHover(!off);
+        if (eligible && distance < 7) {
             gun.mvr_seated_rounds = self.mvr_mag.count;
             remove(self.mvr_mag);
             self.mvr_mag = world;
@@ -288,6 +319,7 @@ void(float off, entity gun, float helper_free) MVR_PistolHand =
         } else if (!grasp) {
             if (hotspot == 12) {
                 self.mvr_pistol_reserve += self.mvr_mag.count;
+                MVR_AmmoPouchSound();
                 remove(self.mvr_mag);
             } else {
                 MVR_DropPistolMag(self.mvr_mag, off ? self.handvel : self.offhandvel,
@@ -301,23 +333,20 @@ void(float off, entity gun, float helper_free) MVR_PistolHand =
     if (grasp && !(self.vrbits0 & (grip*2))) {
         entity mag = world;
         if (hotspot == 12) {
+            if (!gun) return;
+            if (self.mvr_pistol_reserve <= 0 && cvar("mvr_limited_pistol_ammo")) return;
             mag = spawn();
             setmodel(mag, "progs/pistol_mag.mdl");
-            // Monolith supplies pistol reloads indefinitely. Draw recovered rounds first.
             mag.count = self.mvr_pistol_reserve > 0 ? min(10, self.mvr_pistol_reserve) : 10;
             self.mvr_pistol_reserve = max(0, self.mvr_pistol_reserve - mag.count);
         } else {
-            float reach = 7;
-            for (entity loose = world; (loose = find(loose, classname, "mvr_loose_pistolmag"));) {
-                float distance = vlen(loose.origin - support);
-                if (!loose.fg_state && distance < reach) { mag = loose; reach = distance; }
-            }
-            if (mag) mag.wait = 1;
+            mag = MVR_NearbyPistolMag(support);
         }
         if (mag) MVR_HoldPistolMag(mag, off);
         return;
     }
 
+    if (!gun) return;
     float along = delta * v_forward;
     if (!grasp && pressed && vlen(delta - v_up * (4*0.38)) < 6) {
         gun.mvr_slide_grab = TRUE;
@@ -335,7 +364,7 @@ void(float off, entity gun, float helper_free) MVR_PistolHand =
     if (gun.mvr_slide_travel >= 3*0.38 && !gun.mvr_slide_back) {
         gun.mvr_slide_back = TRUE;
         if (MVR_PistolHasRound(gun)) {
-            vector port = pos + v_forward*1.65 + v_up*4 + v_right*(off ? -0.8 : 0.8);
+            vector port = pos + v_forward*1.65 + v_up*4 + v_right*(mirrored ? -0.8 : 0.8);
             traceline(pos, port, TRUE, self);
             entity round = spawn();
             setmodel(round, "progs/mvr_pistol_round.mdl");
@@ -343,7 +372,7 @@ void(float off, entity gun, float helper_free) MVR_PistolHand =
             setorigin(round, trace_endpos);
             round.angles = [-rot_x, rot_y, rot_z];
             MVR_DropPistolRound(round, (off ? self.offhandvel : self.handvel) +
-                v_up*65 + v_right*(off ? -48 : 48));
+                v_up*65 + v_right*(mirrored ? -48 : 48));
             if (gun.mvr_pistol_phase != MVR_NO_MAG) {
                 gun.mvr_seated_rounds = gun.pistol_ammo_count - 1;
                 gun.mvr_pistol_phase = MVR_NEEDS_SLIDE;
@@ -367,6 +396,13 @@ void(float off, entity gun, float helper_free) MVR_PistolHand =
 
 void() MVR_PistolFrame =
 {
+    if (!self.mvr_received_pistol_ammo && ((self.items & IT_SHOTGUN) ||
+        self.weapon == IT_SHOTGUN || self.weapon2 == IT_SHOTGUN) && cvar("mvr_limited_pistol_ammo")) {
+        entity first = self;
+        if (self.weapon2 == IT_SHOTGUN && !(self.items & IT_SHOTGUN)) first = self.mvr_offweapon;
+        self.mvr_pistol_reserve += 100 - first.pistol_ammo_count - first.mvr_seated_rounds;
+        self.mvr_received_pistol_ammo = TRUE;
+    }
     if (!(self.vrbits0 & MVR_TRACKED)) {
         MVR_ClearHand();
         return;
@@ -389,7 +425,7 @@ void() MVR_PistolFrame =
     float right_free = (!self.weapon || self.weapon == IT_NO_WEAPON) && !right_busy;
     float left_free = !self.weapon2 && !left_busy;
 
-    if (self.mvr_mag && (self.mvr_mag_off ? (!left || !right_free) : (!right || !left_free))) {
+    if (self.mvr_mag && (self.mvr_mag_off ? !right_free : !left_free)) {
         float off = self.mvr_mag_off;
         MVR_DropPistolMag(self.mvr_mag, off ? self.handvel : self.offhandvel,
             off ? self.handavel : self.offhandavel);
@@ -405,11 +441,15 @@ void() MVR_PistolFrame =
         MVR_ClearPistolSlide(self);
         self.mvr_eject_down = !!(self.vrbits0 & 1048576);
         self.mvr_slide_down = self.button3;
+        if (left_free && !self.mvr_pistol_round[1] && !(self.mvr_holster_used & 1))
+            MVR_PistolHand(FALSE, world, TRUE);
     }
     if (left) {
         MVR_PistolHand(TRUE, left, right_free && !self.mvr_pistol_round[0]);
         float elapsed = time - (left.mvr_pistol_anim_end - 0.5);
         self.weaponframe2 = left.mvr_pistol_anim_end > time ? min(30, 11 + floor(elapsed * 40)) : 0;
+    } else if (right_free && !self.mvr_pistol_round[0] && !(self.mvr_holster_used & 2)) {
+        MVR_PistolHand(TRUE, world, TRUE);
     }
 }
 
@@ -418,7 +458,7 @@ void() MVR_FireOffPistol =
     float pressed = self.button3 && !self.mvr_pistol_offpressed;
     self.mvr_pistol_offpressed = self.button3;
     entity gun = self.mvr_offweapon;
-    if (!(self.vrbits0 & MVR_TRACKED) || !pressed || !gun || gun.weapon != IT_SHOTGUN ||
+    if (!(self.vrbits0 & MVR_TRACKED) || MVR_Carrying(TRUE) || !pressed || !gun || gun.weapon != IT_SHOTGUN ||
         self.animcontroller.owner != self || (self.customflags & CFL_WEAPONLOCK) ||
         gun.mvr_slide_grab || gun.mvr_slide_travel > 0) return;
     if (!MVR_PistolHasRound(gun)) {

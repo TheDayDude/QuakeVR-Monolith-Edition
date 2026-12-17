@@ -159,7 +159,10 @@ void() MVR_TestSharedGunHands =
     self.mainhand_hotspot = 12;
     self.vrbits0 = MVR_TRACKED | 8;
     MVR_SharedGunFrames();
-    MVR_TestAssert(self.flak_held && self.flak_held.origin == self.handpos && self.ammo_shells == 1,
+    // The shell sits inside the grasp, offset from the tracked wrist at yaw 90.
+    vector expectedShell = self.handpos + '-0.6 -1.17 -1.98';
+    MVR_TestAssert(self.flak_held && self.flak_held_main &&
+        vlen(self.flak_held.origin - expectedShell) < 0.01 && self.ammo_shells == 1,
         "main hand reloads the flak held in the off hand");
     MVR_DropFlakShell();
     MVR_ResetHolsters();
@@ -217,6 +220,59 @@ void() MVR_TestSharedGunHands =
         MVR_ResetHolsters();
     }
     KnightClearHands();
+    remove(self.animcontroller);
+    remove(self);
+    self = saved;
+}
+
+void() MVR_TestSupportCarry =
+{
+    entity saved = self;
+    self = spawn();
+    self.animcontroller = spawn();
+    self.animcontroller.owner = self;
+    self.health = 100;
+    self.vrbits0 = MVR_TRACKED;
+    self.items = IT_SHOTGUN;
+    W_ChangeWeapon(IT_SHOTGUN, TRUE);
+    self.pistol_ammo_count = 7;
+
+    // Simulate the engine confirming an existing grip, then use real grip edges.
+    MVR_TestAssert(MVR_TransferWeapon(FALSE, IT_SHOTGUN, TRUE), "transfer to support hand");
+    MVR_TestAssert(self.weapon == IT_NO_WEAPON && MVR_Carrying(TRUE) &&
+        self.mvr_offweapon.pistol_ammo_count == 7 && !self.pistol_ammo_count, "support carry has one load");
+    self.button3 = TRUE;
+    MVR_FireOffPistol();
+    self.button3 = FALSE;
+    MVR_TestGesture(FALSE, 7, 8 | 2 | 4);
+    MVR_TestAssert(MVR_Carrying(TRUE) && self.mvr_offweapon.pistol_ammo_count == 7,
+        "palm contact and support trigger cannot take the handle");
+    MVR_TestGesture(FALSE, MVR_CARRIED_GRIP, 8 | 16 | 2 | 4);
+    MVR_TestAssert(MVR_Carrying(TRUE) && self.weapon == IT_NO_WEAPON, "closed hand passing through handle does not take it");
+    MVR_TestGesture(FALSE, MVR_CARRIED_GRIP, 8 | 2 | 4);
+    MVR_TestAssert(self.weapon == IT_SHOTGUN && !self.weapon2 && !MVR_Carrying(FALSE) &&
+        !MVR_Carrying(TRUE) && self.pistol_ammo_count == 7, "fresh grip restores handle and original load");
+
+    W_ChangeWeapon(IT_NO_WEAPON, TRUE);
+    self.items |= IT_SUPER_SHOTGUN;
+    MVR_EquipOffPickup(IT_SUPER_SHOTGUN);
+    self.flak_chamber = 1;
+    self.flak_tube = 4;
+    MVR_TestAssert(MVR_TransferWeapon(TRUE, IT_SUPER_SHOTGUN, TRUE) && MVR_Carrying(FALSE),
+        "reverse support carry");
+    self.button0 = TRUE;
+    W_WeaponFrame();
+    self.button0 = FALSE;
+    MVR_TestAssert(self.flak_chamber == 1 && self.flak_tube == 4, "support hand stays off the controls");
+    MVR_TestGesture(TRUE, MVR_CARRIED_GRIP, 2 | 8 | 16);
+    MVR_TestAssert(self.weapon2 == IT_SUPER_SHOTGUN && !MVR_Carrying(TRUE) &&
+        self.weapon == IT_NO_WEAPON && !MVR_Carrying(FALSE), "off hand retakes handle");
+    MVR_TransferWeapon(TRUE, IT_SUPER_SHOTGUN, TRUE);
+    MVR_TestGesture(FALSE, 3, 16);
+    MVR_TestAssert(self.mvr_holsters[0] && !MVR_Carrying(FALSE), "stowing ends support carry");
+    MVR_TestGesture(FALSE, 3, 8);
+    MVR_TestAssert(self.weapon == IT_SUPER_SHOTGUN && !MVR_Carrying(FALSE), "draw returns to handle");
+    MVR_ResetHolsters();
     remove(self.animcontroller);
     remove(self);
     self = saved;
@@ -369,6 +425,7 @@ void() MVR_RunHolsterTests =
     MVR_TestAssert(!self.holsterweapon0 && !self.holsterweapon5 && !self.weapon2,"cleanup clears rendered slots");
     MVR_TestNailTransfers();
     MVR_TestSharedGunHands();
+    MVR_TestSupportCarry();
     MVR_TestWalkoverWeapon();
     localcmd("echo HOLSTER_TEST_PASS "); localcmd(ftos(mvr_test_checks)); localcmd(" checks\n");
     self = saved;

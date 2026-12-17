@@ -397,6 +397,14 @@ void(entity state, float kind, vector grip, vector tip, vector motion) MVR_Wrenc
 void(entity state, float kind, vector grip, vector tip) MVR_MeleeSwing =
 {
     float main = state == self;
+    if (MVR_Carrying(!main)) {
+        if (!weapondrawnpose(self, main, 2)) {
+            state.wrench_sample = state.wrench_swinging = 0;
+            return;
+        }
+        grip = weapondrawnpose(self, main, 0);
+        tip = weapondrawnpose(self, main, 3);
+    }
     vector velocity = main ? self.handvel : self.offhandvel;
     // A missing muzzle vertex can report the grip or the zero vector.
     if (tip == '0 0 0' || vlen(tip - grip) < 4 || vlen(tip - grip) > 64) {

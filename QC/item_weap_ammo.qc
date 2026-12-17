@@ -404,7 +404,6 @@ Keys:
 */
 void() weapon_invoker =
 {
-	if (mvr_gate_marker("progs/g_invoker.mdl")) return;
 	if (!SUB_ShouldSpawn()) return;
 	precache_model_safe ("progs/g_invoker.mdl");
 	setmodel (self, "progs/g_invoker.mdl");

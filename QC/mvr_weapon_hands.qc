@@ -3,8 +3,49 @@
 .float mvr_using_offhand;
 .float mvr_held_gun_trigger;
 
+// A support carry keeps the previous handle's pose and handedness. Use the
+// rendered model for interaction points, without moving either tracked palm.
+// Shared gun routines have already swapped an off-hand holder into handpos.
+.float mvr_carry_mirrored;
+
+float(float off) MVR_ReloadReady =
+{
+    if (!MVR_Carrying(off)) return TRUE;
+    // The new pose first reaches the renderer after the handoff frame.
+    return weapondrawnpose(self, !off, 2) != '0 0 0';
+}
+
+vector(float off) MVR_ReloadOrigin =
+{
+    if (MVR_Carrying(off)) return weapondrawnpose(self, !off, 0);
+    return (off && !self.mvr_using_offhand) ? self.offhandpos : self.handpos;
+}
+
+vector(float off) MVR_ReloadAngles =
+{
+    if (MVR_Carrying(off)) return weapondrawnpose(self, !off, 1);
+    return (off && !self.mvr_using_offhand) ? self.offhandrot : self.handrot;
+}
+
+float(float off) MVR_ReloadMirrored =
+{
+    return MVR_Carrying(off) ? self.mvr_carry_mirrored : off;
+}
+
+// While carried, either controller can operate the secondary button. A
+// second equipped weapon still owns its own button.
+float(float off) MVR_SecondaryMask =
+{
+    float otherId = off ? self.weapon : self.weapon2;
+    if (MVR_Carrying(off) && (!otherId || otherId == IT_NO_WEAPON))
+        return 524288 | 1048576;
+    return off ? 524288 : 1048576;
+}
+
 float(float off) MVR_SupportHoldingPart =
 {
+    entity rifle = off ? self.nail_main : self.nail_off;
+    if (rifle && rifle.spiker && (rifle.spiker_mag_grab || rifle.nail_pull)) return TRUE;
     float holder = self.mvr_offweapon ? self.mvr_offweapon.weapon : 0;
     return self.knight_mag[off] || ((self.flak_held || self.flak_stroke) && off != (holder == IT_SUPER_SHOTGUN)) ||
         ((self.rebar_bundle || self.rebar_pull) && off != (holder == IT_SUPER_NAILGUN)) ||
@@ -15,7 +56,7 @@ float(float off) MVR_SupportHoldingPart =
 
 float() MVR_GunSupportBusy =
 {
-    return (self.vrbits0 & 131072) ||
+    return !MVR_ReloadReady(self.mvr_using_offhand) || (self.vrbits0 & 131072) ||
         (!self.mvr_using_offhand && (self.nail_off || self.mvr_offweapon ||
          self.nail_mag || self.mvr_pistol_round[1] || (self.mvr_mag && !self.mvr_mag_off)));
 }
@@ -77,7 +118,7 @@ void(entity gun) MVR_OffGunFrame =
             self.invoker_start = start;
             break;
     }
-    if (gun.weapon != IT_LIGHTNING && self.button0 && !(self.customflags & CFL_WEAPONLOCK))
+    if (!MVR_Carrying(TRUE) && gun.weapon != IT_LIGHTNING && self.button0 && !(self.customflags & CFL_WEAPONLOCK))
         W_Attack();
     gun.mvr_held_gun_trigger = self.button0;
     gun.attack_finished = self.attack_finished;

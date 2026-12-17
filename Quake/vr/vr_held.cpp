@@ -1177,7 +1177,8 @@ struct Held
     glm::vec3 lastPos{0.f};
     glm::mat3 lastRot{1.f};
     unsigned generation{0}; // props::settingsGeneration() its place is for
-    float canisterTwist{0.f}, canisterTwistSpeed{0.f};
+    float gripTwist{0.f}, gripTwistSpeed{0.f};
+    glm::vec3 magPush{0.f}; // server contact correction in world space, shared with the hand
     // Held in both hands until now (leaveBoth): drawn eased from where both had it (fromPos, fromRot: world) onto its
     // place in this hand, as the hand eases off its grip onto the controller (handEaseTime).
     double fromSince{-1.0};
@@ -1525,36 +1526,54 @@ void holdFrame(int h, const hands::State& s, int bothEnt)
     entity_t& e = cl_entities[hd.ent];
     const bool brush = e.model->type == mod_brush;
     const glm::mat3 hand = held::axesFromAngles(&s.rot[h][0], true);
-    if(!strcmp(e.model->name, "progs/mvr_canister.mdl"))
+    const bool flakShell = !strcmp(e.model->name, "progs/mvr_flakshell.mdl");
+    if(flakShell || !strcmp(e.model->name, "progs/mvr_canister.mdl"))
     {
         const grip::HandFrame frame = grip::handFrame(h, h == 0, true);
         const glm::vec3 axis = frame.channelDir;
         const glm::vec3 across = glm::normalize(glm::cross(frame.palmNormal, axis));
         const glm::vec3 normal = glm::cross(axis, across);
         const float gap = glm::dot(frame.channelPoint - frame.palm, normal);
-        hd.pos = frame.channelPoint + normal * za::max(0.f, 0.95f - gap);
+        const float radius = flakShell ? (e.model->maxs[1] - e.model->mins[1]) * 0.5f : 0.95f;
+        hd.pos = frame.channelPoint + normal * za::max(0.f, radius - gap);
 
-        // The casing can twist a little under the fingers during a wrist turn.
-        // Keep its long axis and center in the grip while the twist settles.
+        // Let the cylinder twist under the fingers while keeping its center and long axis in the grip.
         const float dt = za::clamp(static_cast<float>(host_frametime), 0.f, 0.033f);
         const float wristSpeed = glm::dot(s.angVel[h], hand * axis);
-        hd.canisterTwistSpeed += (-140.f * hd.canisterTwist - 5.f * wristSpeed - 18.f * hd.canisterTwistSpeed) * dt;
-        hd.canisterTwist = za::clamp(hd.canisterTwist + hd.canisterTwistSpeed * dt, -0.26f, 0.26f);
-        const glm::quat twist = glm::angleAxis(hd.canisterTwist, glm::vec3{1.f, 0.f, 0.f});
-        // The authored cylinder rises slightly along model X.
-        const glm::quat meshTilt = glm::angleAxis(0.09f, glm::vec3{0.f, 1.f, 0.f});
-        hd.rot = glm::mat3{axis, across, normal} * glm::mat3_cast(twist * meshTilt);
+        hd.gripTwistSpeed += (-140.f * hd.gripTwist - 5.f * wristSpeed - 18.f * hd.gripTwistSpeed) * dt;
+        hd.gripTwist = za::clamp(hd.gripTwist + hd.gripTwistSpeed * dt, -0.26f, 0.26f);
+        if(flakShell)
+        {
+            const glm::quat twist = glm::angleAxis(hd.gripTwist, glm::vec3{0.f, 0.f, 1.f});
+            hd.rot = glm::mat3{across, normal, axis} * glm::mat3_cast(twist);
+            const glm::vec3 center{(e.model->mins[0] + e.model->maxs[0]) * 0.5f,
+                (e.model->mins[1] + e.model->maxs[1]) * 0.5f, (e.model->mins[2] + e.model->maxs[2]) * 0.5f};
+            hd.pos -= hd.rot * center;
+        }
+        else
+        {
+            const glm::quat twist = glm::angleAxis(hd.gripTwist, glm::vec3{1.f, 0.f, 0.f});
+            // The authored canister rises slightly along model X.
+            const glm::quat meshTilt = glm::angleAxis(0.09f, glm::vec3{0.f, 1.f, 0.f});
+            hd.rot = glm::mat3{axis, across, normal} * glm::mat3_cast(twist * meshTilt);
+        }
         hd.model = e.model;
         hd.placed = true;
     }
-    else if(!strcmp(e.model->name, "progs/pistol_mag.mdl"))
+    else if(!strcmp(e.model->name, "progs/pistol_mag.mdl") || !strcmp(e.model->name, "progs/spikermag.mdl"))
     {
-        // Keep the magazine centered on the latest hand pose while using the QC spring's rotation.
+        // Only the Spiker's magazine can push against a seated one. Keep
+        // the pistol magazine centered while preserving both wrist springs.
         if(!serverInHand(hd.ent, h, e.model, hd.pos, hd.rot))
         {
             hd.rot = glm::transpose(hand) * held::axesFromAngles(e.angles, brush);
+            hd.pos = glm::vec3{0.f};
         }
-        hd.pos = glm::vec3{0.f};
+        if(strcmp(e.model->name, "progs/spikermag.mdl"))
+        {
+            hd.pos = glm::vec3{0.f};
+        }
+        hd.magPush = hand * hd.pos;
         hd.model = e.model;
         hd.placed = true;
     }
@@ -1671,7 +1690,8 @@ void meetFrame(const hands::State& s)
         // under the receiver or the well (the box is the whole gun's, down to its grip).
         const auto isRound = [](const Held& hd) {
             const qmodel_t* m = hd.drawn && hd.ent > 0 ? cl_entities[hd.ent].model : nullptr;
-            return m && (!strcmp(m->name, "progs/pistol_mag.mdl") ||
+            return m && (!strcmp(m->name, "progs/pistol_mag.mdl") || !strcmp(m->name, "progs/spikermag.mdl") ||
+                         !strcmp(m->name, "progs/mvr_flakshell.mdl") ||
                          modelmeta::has(m, modelmeta::Trait::LiveShell) || modelmeta::has(m, modelmeta::Trait::Magazine) ||
                          modelmeta::has(m, modelmeta::Trait::LiveRound) || modelmeta::isQuakeGrenade(m)); // (a pouch grenade: the launchers' round)
         };
@@ -2194,9 +2214,10 @@ bool drawnHand(int hand, glm::vec3& pos, glm::vec3& angles)
         return true;
     }
     // Moved back with what it holds, pressed against what the other holds (meetFrame) or a wall (wallFrame).
-    if(holding[hand].drawn && (meet.offset[hand] != glm::vec3{0.f} || meet.wall[hand] != glm::vec3{0.f}))
+    const glm::vec3 push = meet.offset[hand] + meet.wall[hand] + holding[hand].magPush;
+    if(holding[hand].drawn && push != glm::vec3{0.f})
     {
-        pos += meet.offset[hand] + meet.wall[hand];
+        pos += push;
         return true;
     }
     const HandEase& he = handEase[hand];
@@ -2225,7 +2246,7 @@ int heldAlone(int hand, glm::vec3* drawnOffset)
     }
     if(drawnOffset)
     {
-        *drawnOffset = meet.offset[hand] + meet.wall[hand];
+        *drawnOffset = meet.offset[hand] + meet.wall[hand] + hd.magPush;
     }
     return hd.ent;
 }

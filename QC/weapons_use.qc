@@ -1,5 +1,11 @@
 
 // called by worldspawn
+void() MVR_AmmoPouchSound =
+{
+    float volume = min(1, 0.28 * cvar("vr_reload_volume"));
+    if (volume > 0) sound(self, CHAN_AUTO, "pistol/ammo_rattle.wav", volume, ATTN_NORM);
+}
+
 void() W_Precache =
 {
 	precache_sound ("weapons/r_exp3.wav");
@@ -522,6 +528,7 @@ void() W_WeaponFrame =
 {
     MVR_FireOffPistol();
     KnightFrame();
+    if (MVR_Carrying(FALSE)) return;
 	if (KnightWeapon(self.weapon)) {
         self.attackhold = self.button0 && self.attackpressed;
         self.attackpressed = self.button0;
@@ -661,7 +668,7 @@ float(float weap, float forcereset = FALSE) W_ChangeWeapon =
 		return weapstat;
 	}
 
-	if (!(self.vrbits0 & MVR_TRACKED) && time > self.pistol_lastreload_time + 3.75 && self.pistol_ammo_count <= 0)	
+	if (!(self.vrbits0 & MVR_TRACKED) && !cvar("mvr_limited_pistol_ammo") && time > self.pistol_lastreload_time + 3.75 && self.pistol_ammo_count <= 0)
 		self.pistol_ammo_count = 10;	// reset pistol reload
 
 	self.weaponreload_perc = 0;
@@ -669,6 +676,7 @@ float(float weap, float forcereset = FALSE) W_ChangeWeapon =
 
 	self.wrench_sample = self.wrench_swinging = 0;
 	KnightClearHands();
+	self.weaponflags &~= MVR_FOREGRIP_CARRIED;
 	self.prev_weapon = self.weapon;
 	self.weapon = weap;
 	self.currentammo = self.(ammofieldlist[weapcl.ammofield]);

@@ -317,7 +317,7 @@ void()	wiz_death6	=[	$death6,		wiz_death7	] {}
 void()	wiz_death7	=[	$death7,		wiz_death8	] {}
 void()	wiz_death8	=[	$death8,		wiz_death9	] {}
 void()	wiz_death9	=[	$death9,		wiz_death10	] {}
-void()	wiz_death10	=[	$death10,		SUB_Null	] {}
+void()	wiz_death10	=[	$death10,		SUB_Null	] {MVR_CorpseReady("rag/progs/wizard_qbj.mdl");}
 
 float() wiz_checkgib =
 {
@@ -410,6 +410,7 @@ void() monster_wizard =
 		return;
 	}
 	precache_model ("progs/wizard_qbj.mdl");
+	precache_model ("rag/progs/wizard_qbj.mdl");
 	precache_model ("progs/gibs/gibhead_scrag.mdl");
 	precache_model ("progs/proj_wizard.mdl");
 	precache_model ("progs/proj_wizard2.mdl");

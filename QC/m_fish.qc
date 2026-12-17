@@ -209,7 +209,7 @@ void() f_death17 =[	$death17, f_death18 ] {}
 void() f_death18 =[	$death18, f_death19 ] {}
 void() f_death19 =[	$death19, f_death20 ] {}
 void() f_death20 =[	$death20, f_death21 ] {}
-void() f_death21 =[	$death21, SUB_Null ] {}
+void() f_death21 =[	$death21, SUB_Null ] {MVR_CorpseReady("rag/progs/fish_qbj.mdl");}
 
 void() f_pain1 =[	$pain1, f_pain2 ] {nmfast(); ai_nop();}
 void() f_pain2 =[	$pain2, f_pain3 ] {nmfast(); ai_pain(6);}
@@ -400,6 +400,7 @@ void() monster_fish =
 		return;
 	}
 	precache_model2 ("progs/fish_qbj.mdl");
+	precache_model ("rag/progs/fish_qbj.mdl");
 	precache_model ("progs/zom_gib.mdl");
 	
 	self.invokedmodel = "progs/fx/invoked_fish.mdl";

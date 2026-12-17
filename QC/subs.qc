@@ -171,3 +171,67 @@ float() SUB_ShouldSpawn =
 
 
 
+
+// Corpse models keep the original animation frames but omit the dropped weapon.
+void(string corpse_model) MVR_SetCorpseModel =
+{
+    vector corpse_mins = self.mins;
+    vector corpse_maxs = self.maxs;
+    setmodel(self, corpse_model);
+    setsize(self, corpse_mins, corpse_maxs);
+}
+
+.float vr_corpse;
+.float mvr_corpse_time;
+.vector mvr_death_velocity;
+float(entity e) isragdoll = #0;
+float(entity e) canragdoll = #0;
+
+void(string rig_model) MVR_CorpseReady =
+{
+    if (self.health > 0 || !(self.flags & FL_MONSTER) || !cvar("vr_ragdoll") || cvar("vr_ragdoll_max") < 1)
+        return;
+
+    string original = self.model;
+    MVR_SetCorpseModel(rig_model);
+    if (!canragdoll(self))
+    {
+        MVR_SetCorpseModel(original);
+        return;
+    }
+
+    self.vr_corpse = 2;
+    self.mvr_corpse_time = time;
+    self.solid = 5; // SOLID_NOT_BUT_TOUCHABLE
+    self.movetype = MOVETYPE_TOSS;
+    // Carry the lethal hit through the animation if the body has already slowed.
+    float speed = min(180, vlen(self.mvr_death_velocity));
+    if (speed > vlen(self.velocity))
+        self.velocity = normalize(self.mvr_death_velocity) * speed;
+    setorigin(self, self.origin);
+}
+
+// Box3D calls this when a new body would exceed the active ragdoll budget.
+float(entity incoming) VR_Knockdown_MakeRoom =
+{
+    entity e, oldest;
+    float count, limit;
+    limit = floor(cvar("vr_ragdoll_max"));
+    if (limit < 1) return FALSE;
+    do
+    {
+        count = 0;
+        oldest = world;
+        for (e = nextent(world); e; e = nextent(e))
+        {
+            if (e == incoming || !isragdoll(e)) continue;
+            count++;
+            if (e.vr_corpse == 2 && e.health <= 0 &&
+                (!oldest || e.mvr_corpse_time < oldest.mvr_corpse_time))
+                oldest = e;
+        }
+        if (count < limit) return TRUE;
+        if (!oldest) return FALSE;
+        remove(oldest);
+    } while (TRUE);
+}

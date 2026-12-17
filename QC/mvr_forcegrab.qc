@@ -31,8 +31,7 @@ float(entity item, float off) MVR_Pullable =
     if (!item || !item.modelindex || item.solid != SOLID_TRIGGER) return FALSE;
     if (item.classname == "mvr_live_pistol") return !self.mvr_pistol_round[off];
     if (item.classname == "mvr_loose_pistolmag")
-        return !self.mvr_mag && (off ? self.weapon == IT_SHOTGUN :
-            self.mvr_offweapon && self.mvr_offweapon.weapon == IT_SHOTGUN);
+        return !self.mvr_mag;
     if (item.classname == "mvr_loose_nailmag") {
         entity gun = MVR_NailMagGun(off);
         return !self.nail_mag && gun && gun.spiker == item.spiker;
@@ -171,7 +170,7 @@ void(float off) MVR_ForceHand =
         } else if (flight.classname == "mvr_live_flak") {
             if (!MVR_Pullable(flight,off)) return;
             self.flak_shell_pinch = FALSE;
-            MVR_HoldFlakShell(flight,palm);
+            MVR_HoldFlakShell(flight, !off, palm, off ? self.offhandrot : self.handrot);
         } else if (MVR_IsLooseWeapon(flight)) {
             if (!MVR_Pullable(flight, off)) return;
             MVR_PickUpLooseWeapon(off, flight);

@@ -142,6 +142,7 @@ void(vector start, vector limit, entity from, float damage) LightningBeam =
 	// from is the originator of the beam - this is the shot monster when chaining
 	// self always remains the actual attacker
 	vector left, end;
+	float multiplier;
 	entity targ;
 	// fix for wonky 'three beams' bug:
 	left = limit - start;
@@ -181,7 +182,8 @@ void(vector start, vector limit, entity from, float damage) LightningBeam =
 		}
 		// we go through multidamage here because T_Damage clears ZAPPED and we
 		// need to preserve that flag until we're done so we don't double damage
-		AddMultiDamage (targ, damage * MVR_HeadshotMultiplier(from, targ, end));
+		multiplier = MVR_HeadshotMultiplier(from, targ, end);
+		AddMultiDamage(targ, damage * multiplier, multiplier, end);
 		// clear and apply multidamage must be called in an enclosing function!
 		particle (end, '0 0 100', 225, damage*4);
 	}
@@ -205,6 +207,7 @@ void(vector start, vector limit, entity from, float damage) LightningBeam =
 	// entity the lightning jumped from has to own the next leg of lightning
 	// or else they auto-overwrite and only the final (nearest) one appears
 	WriteEntity (MSG_BROADCAST, from);
+	WriteByte (MSG_BROADCAST, 0); // Monolith beam ID
 	WriteCoord (MSG_BROADCAST, start_x);
 	WriteCoord (MSG_BROADCAST, start_y);
 	WriteCoord (MSG_BROADCAST, start_z);
@@ -219,7 +222,8 @@ void(vector start, vector limit, entity from, float damage) LightningBeam =
 	{
 		trace_ent.customflags |= CFL_ZAPPED;
 		particle (trace_endpos, '0 0 100', 225, damage*4);
-		AddMultiDamage (trace_ent, damage * MVR_HeadshotMultiplier(from, trace_ent, trace_endpos));
+		multiplier = MVR_HeadshotMultiplier(from, trace_ent, trace_endpos);
+		AddMultiDamage(trace_ent, damage * multiplier, multiplier, trace_endpos);
 	}
 
 	traceline2(start - left, end - left, from, 0);
@@ -227,7 +231,8 @@ void(vector start, vector limit, entity from, float damage) LightningBeam =
 	{
 		trace_ent.customflags |= CFL_ZAPPED;
 		particle (trace_endpos, '0 0 100', 225, damage*4);
-		AddMultiDamage (trace_ent, damage * MVR_HeadshotMultiplier(from, trace_ent, trace_endpos));
+		multiplier = MVR_HeadshotMultiplier(from, trace_ent, trace_endpos);
+		AddMultiDamage(trace_ent, damage * multiplier, multiplier, trace_endpos);
 	}
 }
 

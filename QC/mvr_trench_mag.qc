@@ -74,6 +74,7 @@ void(float off) KnightMagHand = {
     if (self.health > 0 && (off ? self.offhand_hotspot : self.mainhand_hotspot) == 12) {
         if (mag.weapon == WID_TRENCH) self.ammo_shells += mag.count;
         else self.knight_reserve[1] += mag.count/20;
+        MVR_AmmoPouchSound();
         remove(mag);
     } else {
         KnightDropMag(mag,palm,off ? self.offhandvel : self.handvel,
@@ -98,11 +99,12 @@ void(float off,float id,float pressed,float grip_pressed,float helper,float hots
         if (depth < -1.5*scale && lateral < 4) mag.wait = 0;
         if (mag.wait && lateral < 2 && depth < 1.5 && depth >= -1.5*scale) {
             setorigin(mag,well+min(0,depth)*v_up);
-            mag.angles = off ? self.handrot : self.offhandrot;
+            mag.angles = MVR_ReloadAngles(!off);
         }
         if (mag.wait || lateral >= 3 || depth < -5 || depth > 1.5) return;
+        MVR_LoadHover(off);
         setorigin(mag,well+min(0,depth)*v_up);
-        mag.angles = off ? self.handrot : self.offhandrot;
+        mag.angles = MVR_ReloadAngles(!off);
         if (depth < -.6*scale) return;
         self.knight_loaded[k] = chamber + mag.count;
         self.knight_ready[k] &= 3;

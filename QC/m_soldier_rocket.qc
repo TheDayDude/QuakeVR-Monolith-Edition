@@ -383,7 +383,7 @@ void()	rocketarmy_die6		=[$death6,	rocketarmy_die7		] {}
 void()	rocketarmy_die7		=[$death7,	rocketarmy_die8		] {}
 void()	rocketarmy_die8		=[$death8,	rocketarmy_die9		] {}
 void()	rocketarmy_die9		=[$death9,	rocketarmy_die10	] {}
-void()	rocketarmy_die10	=[$death10,	SUB_Null		] {}
+void()	rocketarmy_die10	=[$death10,	SUB_Null		] {MVR_CorpseReady("rag/progs/soldier_rocket_qbj_corpse.mdl");}
 
 void()	rocketarmy_cdie1	=[$deathc1,	rocketarmy_cdie2	] {}
 void()	rocketarmy_cdie2	=[$deathc2,	rocketarmy_cdie3	] {ai_back(5);}
@@ -396,7 +396,7 @@ void()	rocketarmy_cdie7	=[$deathc7,	rocketarmy_cdie8	] {}
 void()	rocketarmy_cdie8	=[$deathc8,	rocketarmy_cdie9	] {}
 void()	rocketarmy_cdie9	=[$deathc9,	rocketarmy_cdie10	] {}
 void()	rocketarmy_cdie10	=[$deathc10,	rocketarmy_cdie11	] {}
-void()	rocketarmy_cdie11	=[$deathc11,	SUB_Null		] {}
+void()	rocketarmy_cdie11	=[$deathc11,	SUB_Null		] {MVR_CorpseReady("rag/progs/soldier_rocket_qbj_corpse.mdl");}
 
 float() rocketarmy_checkgib =
 {	
@@ -418,6 +418,8 @@ void() rocketarmy_die =
 // check for gib
 	if (rocketarmy_checkgib())
 		return;
+
+	MVR_SetCorpseModel("progs/soldier_rocket_qbj_corpse.mdl");
 
 // regular death
 	rocketsoldier_death_sound();
@@ -536,6 +538,8 @@ void() monster_army_rocket =
 		return;
 	}
 	precache_model ("progs/soldier_rocket_qbj.mdl");
+	precache_model ("progs/soldier_rocket_qbj_corpse.mdl");
+	precache_model ("rag/progs/soldier_rocket_qbj_corpse.mdl");
 	precache_model ("progs/gibs/gibhead_grunt_r.mdl");
 
 	self.invokedmodel = "progs/fx/invoked_soldier_r.mdl";

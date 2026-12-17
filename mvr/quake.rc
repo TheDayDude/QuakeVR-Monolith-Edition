@@ -59,8 +59,8 @@ bind LTHUMB +speed
 // Arcane chest clip and grip-release attachment for every Monolith weapon.
 vr_flashlight 1
 vr_flashlight_forward 0.02
-vr_flashlight_up 0.25
-vr_flashlight_out -0.05
+vr_flashlight_up 0.37
+vr_flashlight_out 0.02
 vr_flashlight_tilt -5
 vr_flashlight_auto_gun 1
 vr_wofs_torch_clip_19 1
@@ -218,15 +218,19 @@ vr_wofs_hs3_type_22 0
 vr_wofs_hs4_type_22 0
 vr_wofs_2h_mode_22 1
 vr_wofs_2h_dispmd_22 1
+// Seat the off-hand finger channel around the middle of the vertical foregrip.
 vr_wofs_hs1_type_22 1
-vr_wofs_hs1_x_22 10
-vr_wofs_hs1_y_22 0
-vr_wofs_hs1_z_22 0
+vr_wofs_hs1_x_22 10.26
+vr_wofs_hs1_y_22 0.02
+vr_wofs_hs1_z_22 -0.55
+vr_wofs_hs1_pitch_22 -3.5
+vr_wofs_hs1_yaw_22 -33
+vr_wofs_hs1_roll_22 -5.2
+vr_wofs_hs1_vx_22 1.20
+vr_wofs_hs1_vy_22 -0.48
+vr_wofs_hs1_vz_22 2.44
 vr_wofs_hand_only_x_22 2.0
-vr_wofs_hs1_vy_22 0.87
 vr_wofs_hand_only_z_22 2.4
-vr_wofs_hs1_vx_22 2.87
-vr_wofs_hs1_vz_22 0.72
 
 // Quad launcher
 vr_wofs_fx_recoil_23 1
@@ -415,6 +419,11 @@ vr_wofs_hs1_vz_27 1.10
 
 // Spiker
 vr_wofs_id_28 progs/v_spiker.mdl
+// Inner muzzle rim, centered on the bore in every bolt and firing pose.
+vr_wofs_muzzle_av_28 20409
+vr_wofs_muzzle_x_28 0
+vr_wofs_muzzle_y_28 -0.099
+vr_wofs_muzzle_z_28 0.143
 vr_wofs_fx_recoil_28 1
 vr_wofs_fx_recoil_str_28 1.0
 vr_wofs_fx_recoil_time_28 0.14
@@ -446,9 +455,9 @@ vr_wofs_hs1_type_28 1
 vr_wofs_hs1_yaw_28 -37
 vr_wofs_hs1_roll_28 -90
 vr_wofs_hs1_pitch_28 -8.5
-vr_wofs_hs1_x_28 8.5
+vr_wofs_hs1_x_28 8.3
 vr_wofs_hs1_y_28 0.0
-vr_wofs_hs1_z_28 0.4
+vr_wofs_hs1_z_28 1.97
 vr_wofs_hs1_vx_28 0
 vr_wofs_hs1_vz_28 0
 
@@ -521,8 +530,8 @@ vr_wofs_hs1_type_32 1
 vr_wofs_hs1_x_32 5
 vr_wofs_hs1_y_32 3.65
 vr_wofs_hs1_z_32 -0.5
-vr_wofs_hand_only_x_32 2.0
-vr_wofs_hand_only_z_32 2.4
+vr_wofs_hand_only_x_32 0
+vr_wofs_hand_only_z_32 0
 vr_wofs_hs1_vx_32 2.0
 vr_wofs_hs1_vz_32 2.4
 
@@ -542,6 +551,9 @@ vr_wofs_shot_follow_model_25 1
 vr_wofs_shot_follow_model_26 1
 vr_wofs_shot_follow_model_27 1
 vr_wofs_shot_follow_model_28 1
+// Spiker notch and post rise 0.3055 over 9.2344 model units. Zero at 200 Quake units.
+vr_wofs_shot_pitch_28 2.34
+vr_wofs_shot_yaw_28 0
 vr_wofs_shot_follow_model_29 1
 vr_wofs_shot_follow_model_30 1
 vr_wofs_shot_follow_model_32 1

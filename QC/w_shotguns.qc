@@ -139,7 +139,8 @@ vector(float damage, vector dir) BulletImpact =
 {
 	vector vel, org;
 	
-	damage *= MVR_HeadshotMultiplier(self, trace_ent, trace_endpos);
+	float multiplier = MVR_HeadshotMultiplier(self, trace_ent, trace_endpos);
+	damage *= multiplier;
 	vel = normalize(dir + v_up*crandom() + v_right*crandom());
 	vel = vel + 2*trace_plane_normal;
 
@@ -154,7 +155,7 @@ vector(float damage, vector dir) BulletImpact =
 		FX_Impact(FX_BLOOD_BIG, org, dir);
 
 		SpawnBlood (org, vel*40, damage);
-		AddMultiDamage (trace_ent, damage);
+		AddMultiDamage (trace_ent, damage, multiplier, trace_endpos);
 	}
 	else {
 		FX_Impact(FX_BULLET, org, dir);

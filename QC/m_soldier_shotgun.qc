@@ -259,7 +259,7 @@ void()	army_die6	=[	$death6,	army_die7	] {}
 void()	army_die7	=[	$death7,	army_die8	] {}
 void()	army_die8	=[	$death8,	army_die9	] {}
 void()	army_die9	=[	$death9,	army_die10	] {}
-void()	army_die10	=[	$death10,	SUB_Null	] {}
+void()	army_die10	=[	$death10,	SUB_Null	] {MVR_CorpseReady("rag/progs/soldier_shotgun_qbj_corpse.mdl");}
 
 void()	army_cdie1	=[	$deathc1,	army_cdie2	] {army_checkgib();}
 void()	army_cdie2	=[	$deathc2,	army_cdie3	] {army_checkgib();ai_back(5);}
@@ -272,7 +272,7 @@ void()	army_cdie7	=[	$deathc7,	army_cdie8	] {}
 void()	army_cdie8	=[	$deathc8,	army_cdie9	] {}
 void()	army_cdie9	=[	$deathc9,	army_cdie10	] {}
 void()	army_cdie10	=[	$deathc10,	army_cdie11	] {}
-void()	army_cdie11	=[	$deathc11,	SUB_Null	] {}
+void()	army_cdie11	=[	$deathc11,	SUB_Null	] {MVR_CorpseReady("rag/progs/soldier_shotgun_qbj_corpse.mdl");}
 
 float() army_checkgib =
 {	
@@ -294,6 +294,8 @@ void() army_die =
 // check for gib
 	if (army_checkgib())
 		return;
+
+	MVR_SetCorpseModel("progs/soldier_shotgun_qbj_corpse.mdl");
 
 // regular death
 	sgsoldier_death_sound();
@@ -414,6 +416,8 @@ void() monster_army =
 		return;
 	}
 	precache_model ("progs/soldier_shotgun_qbj.mdl");
+	precache_model ("progs/soldier_shotgun_qbj_corpse.mdl");
+	precache_model ("rag/progs/soldier_shotgun_qbj_corpse.mdl");
 	precache_model ("progs/gibs/gibhead_grunt_s.mdl");
 
 	self.invokedmodel = "progs/fx/invoked_soldier_s.mdl";

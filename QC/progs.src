@@ -16,6 +16,7 @@ subs.qc
 subs_move.qc
 subs_tgt.qc
 ai.qc
+mvr_gore.qc
 meat.qc		// gibs and gore
 combat.qc	// fight.qc decrufted away
 
@@ -25,6 +26,7 @@ item_health_armor.qc
 mvr_pistol.qc
 mvr_flak.qc
 mvr_nailgun.qc
+mvr_mag_push.qc
 mvr_rebar.qc
 mvr_mmml.qc
 mvr_grenade.qc

@@ -96,6 +96,9 @@ struct SeedTable
                              // so alike that the motion clusters mix them (rig.py's "wholepieces", "pN")
     bool looseWeapons{false}; // every piece but the body loose (one loose bone, hidden in the ragdoll: Rig::hideLoose):
                               // the player's axe and gun, in his hands or on his back by the frame (rig.py LOOSE_PIECES)
+    const char* corpseModel{};
+    const uint8_t* vertexLabels{};
+    int numPoses{};
 };
 
 // Quake VR's grunt (quakevr/progs/soldier.mdl: 555 vertices, 120 frames). The rest pose: x forward, y left, z up; he
@@ -542,11 +545,17 @@ constexpr SeedTable seedTables[] = {
     {modelmeta::Id::Player, 733, playerSeeds, static_cast<int>(sizeof(playerSeeds) / sizeof(playerSeeds[0])), 2, {50, 61}, {60, 69}, 18, false, true},
 };
 
+#include "vr_mvr_rigs.inc"
+
 [[nodiscard]] const SeedTable* tableOf(const qmodel_t* model)
 {
     if(!model || model->type != mod_alias)
     {
         return nullptr;
+    }
+    for(const SeedTable& t : mvrSeedTables)
+    {
+        if(!strcmp(model->name, t.corpseModel)) { return &t; }
     }
     const auto& info = modelmeta::get(model);
     for(const SeedTable& t : seedTables)
@@ -934,25 +943,9 @@ void sayLog(const DeriveLog& log)
     }
 }
 
-// Any thread: reads the model's data `hdr` (Mod_Extradata, taken on the main thread: Cache_Check relinks the cache's LRU
-// list, which a worker must never touch; the cache does not move while the pool runs this) and writes `rig` and `log`
-// only.
-bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig& rig, DeriveLog& log)
+bool deriveLabels(const Mesh& m, const SeedTable& table, const za::Vector<int>& reps,
+    za::Vector<int>& label, Rig& rig, Transforms& t, DeriveLog& log, const qmodel_t* model, int& looseCount)
 {
-    const double t0 = Sys_DoubleTime();
-    if(!hdr || hdr->poseverttype != aliashdr_t::PV_QUAKE1 || Mod_NextSurface(const_cast<aliashdr_t*>(hdr)) ||
-        hdr->numverts != table.numVerts || hdr->numposes < 2 || table.count > maxBones)
-    {
-        q_snprintf(log.text, sizeof(log.text),
-            "ragdoll: %s is not the model its seed table was made for (%d vertices, the table's %d; pose type %d; %d poses; "
-            "surfaces %s)\n",
-            model->name, hdr ? hdr->numverts : -1, table.numVerts, hdr ? static_cast<int>(hdr->poseverttype) : -1,
-            hdr ? hdr->numposes : -1, hdr && Mod_NextSurface(const_cast<aliashdr_t*>(hdr)) ? "several" : "one");
-        return false;
-    }
-    Mesh m;
-    loadMesh(hdr, m);
-
     // The pieces (welded), the largest the body; a piece some pose hides is loose.
     za::Vector<int> piece(static_cast<za::SizeT>(m.nv), -1);
     za::Vector<int> pieceSize;
@@ -988,14 +981,6 @@ bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig&
     for(int i = 1; i < static_cast<int>(pieceSize.size()); i++)
     {
         body = pieceSize[static_cast<za::SizeT>(i)] > pieceSize[static_cast<za::SizeT>(body)] ? i : body;
-    }
-    za::Vector<int> reps;
-    for(int v = 0; v < m.nv; v++)
-    {
-        if(m.rep[static_cast<za::SizeT>(v)] == v)
-        {
-            reps.pushBack(v);
-        }
     }
     // The loose pieces: those a frame hides, all of each at one point (the weapon he drops as he dies, which
     // vr_monstermods.cpp collapses in his death frames: the grunt's shotgun, the knight's sword, the ogre's chainsaw in
@@ -1070,7 +1055,6 @@ bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig&
         centres.pushBack(farthest);
     }
     const int k = static_cast<int>(centres.size());
-    za::Vector<int> label(static_cast<za::SizeT>(m.nv), -1);
     for(const int v : moving)
     {
         int best = 0;
@@ -1086,7 +1070,6 @@ bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig&
         }
         label[static_cast<za::SizeT>(v)] = best;
     }
-    Transforms t;
     rig.clusterRms = refine(m, moving, label, k, 30, t);
 
     // The clusters to the seeds' bones: each to the bone whose seed is nearest its middle in the rest pose (wholePieces:
@@ -1168,7 +1151,7 @@ bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig&
         }
     }
     rig.boneRms = refine(m, moving, label, table.count, 40, t);
-    const int numBones = table.count + (loosePieces.empty() ? 0 : 1);
+    looseCount = static_cast<int>(loosePieces.size());
     for(int b = 0; b < table.count; b++)
     {
         if(t.members[static_cast<za::SizeT>(b)] < 3)
@@ -1179,6 +1162,48 @@ bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig&
             return false;
         }
     }
+    return true;
+}
+
+// Any thread: reads the model's data `hdr` (Mod_Extradata, taken on the main thread: Cache_Check relinks the cache's LRU
+// list, which a worker must never touch; the cache does not move while the pool runs this) and writes `rig` and `log`
+// only.
+bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig& rig, DeriveLog& log)
+{
+    const double t0 = Sys_DoubleTime();
+    if(!hdr || hdr->poseverttype != aliashdr_t::PV_QUAKE1 || Mod_NextSurface(const_cast<aliashdr_t*>(hdr)) ||
+        hdr->numverts != table.numVerts || (table.numPoses && hdr->numposes != table.numPoses) || hdr->numposes < 2 || table.count > maxBones)
+    {
+        q_snprintf(log.text, sizeof(log.text),
+            "ragdoll: %s is not the model its seed table was made for (%d vertices, the table's %d; pose type %d; %d poses; "
+            "surfaces %s)\n",
+            model->name, hdr ? hdr->numverts : -1, table.numVerts, hdr ? static_cast<int>(hdr->poseverttype) : -1,
+            hdr ? hdr->numposes : -1, hdr && Mod_NextSurface(const_cast<aliashdr_t*>(hdr)) ? "several" : "one");
+        return false;
+    }
+    Mesh m;
+    loadMesh(hdr, m);
+
+    za::Vector<int> reps;
+    for(int v = 0; v < m.nv; v++)
+    {
+        if(m.rep[static_cast<za::SizeT>(v)] == v)
+        {
+            reps.pushBack(v);
+        }
+    }
+    za::Vector<int> label(static_cast<za::SizeT>(m.nv), -1);
+    Transforms t;
+    int looseCount = 0;
+    if(table.vertexLabels)
+    {
+        for(const int v : reps) { label[v] = table.vertexLabels[v]; }
+    }
+    else if(!deriveLabels(m, table, reps, label, rig, t, log, model, looseCount))
+    {
+        return false;
+    }
+    const int numBones = table.count + (looseCount ? 1 : 0);
     t.fit(m, reps, label, numBones); // (the loose pieces' too)
 
     // The rig.
@@ -1313,7 +1338,7 @@ bool derive(qmodel_t* model, const aliashdr_t* hdr, const SeedTable& table, Rig&
     }
     rig.deriveMs = (Sys_DoubleTime() - t0) * 1000.0;
     q_snprintf(log.text, sizeof(log.text), "ragdoll: %s rigged: %d bones (%d loose), clusters %.2f, bones %.2f units rms, %.1f ms\n",
-        model->name, numBones, static_cast<int>(loosePieces.size()), rig.clusterRms, rig.boneRms, rig.deriveMs);
+        model->name, numBones, looseCount, rig.clusterRms, rig.boneRms, rig.deriveMs);
     return true;
 }
 

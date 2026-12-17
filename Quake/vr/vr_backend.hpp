@@ -80,6 +80,9 @@ struct HandInput
     float triggerValue{0.f};
     float gripValue{0.f};
     bool thumbTouch{false};
+    // Cosmetic curls from thumb to little finger. Each missing bit falls back to controller input.
+    float fingerCurl[5]{};
+    unsigned fingerValid{0};
     bool triggerTouch{false}; // the index finger on the trigger (Touch, Index controllers; round 21)
 };
 

@@ -423,7 +423,7 @@ void() sham_death7      =[      $death7,       sham_death8     ] {}
 void() sham_death8      =[      $death8,       sham_death9     ] {}
 void() sham_death9      =[      $death9,       sham_death10    ] {}
 void() sham_death10     =[      $death10,      sham_death11    ] {}
-void() sham_death11     =[      $death11,      SUB_Null    ] {}
+void() sham_death11     =[      $death11,      SUB_Null    ] {MVR_CorpseReady("rag/progs/shambler_qbj.mdl");}
 
 float() sham_checkgib =
 {	
@@ -516,6 +516,7 @@ void() monster_shambler =
 		return;
 	}
 	precache_model ("progs/shambler_qbj.mdl");
+	precache_model ("rag/progs/shambler_qbj.mdl");
 	precache_model ("progs/s_light.mdl");
 	precache_model ("progs/bolt.mdl");
 

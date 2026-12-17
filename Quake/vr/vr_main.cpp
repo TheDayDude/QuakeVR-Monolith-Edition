@@ -177,6 +177,7 @@ void stopBackend()
     Con_Printf("VR: stopping %s backend\n", state->backend->name());
     state->backend->stop();
     state->backend.reset();
+    throwing::reset(); // Clear latched grips before another session starts.
 }
 
 void startBackend()
@@ -2110,7 +2111,10 @@ extern "C" void VR_BeginFrame()
     configFrame();       // the config saved as the menu closes, if a setting changed (the preview taken off above)
     memLogFrame();
     profile::overlay();  // the profiler's panel (vr_profile_overlay)
-    throwing::filterGrips(state->tracking); // the analog grip's release, before it becomes a key
+    if(vrActive())
+    {
+        throwing::filterGrips(state->tracking);
+    }
     input::update(state->tracking.input); // releases held keys when VR is off
     doom::frame(); // Doom on the wrist gadget (vr_doom): its clock, its keys, its sounds at the gadget
     bullettime::frame(); // (vr_debug_gadget_button 3: the tap's frame-start check; the tap itself: the view's)

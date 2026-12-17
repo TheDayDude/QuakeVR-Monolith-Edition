@@ -3,6 +3,7 @@
 .float flak_shell_pinch;
 .float flak_pump_ready, flak_manual_pump;
 .entity flak_held;
+.float flak_held_main;
 
 entity(vector pos, string ammo_class) MVR_ClosestLooseRound =
 {
@@ -54,7 +55,16 @@ void() MVR_ResetFlak =
     self.flak_stroke = self.flak_open = self.flak_trigger = self.flak_pump_ready = 0;
 }
 
-void(entity shell, vector palm) MVR_HoldFlakShell =
+void(entity shell, float main, vector palm, vector wrist) MVR_PlaceFlakShell =
+{
+    self.flak_held_main = main;
+    makevectors(wrist);
+    // Approximate the grip for remote observers. The local view uses its measured hand rig.
+    setorigin(shell, palm - 1.17*v_forward - 1.98*v_up + (main ? -0.6 : 0.6)*v_right);
+    MVR_SwingHeldAmmo(shell, wrist);
+}
+
+void(entity shell, float main, vector palm, vector wrist) MVR_HoldFlakShell =
 {
     self.flak_held = shell;
     shell.classname = "mvr_held_flak";
@@ -62,7 +72,8 @@ void(entity shell, vector palm) MVR_HoldFlakShell =
     shell.solid = SOLID_NOT;
     shell.flags &~= FL_ONGROUND;
     shell.velocity = shell.avelocity = '0 0 0';
-    setorigin(shell, palm);
+    shell.mvr_held_ammo_forward = '0 0 0';
+    MVR_PlaceFlakShell(shell, main, palm, wrist);
 }
 
 float(float off) MVR_CanCatchFlakShell =
@@ -91,9 +102,10 @@ void() MVR_FlakFrame =
         self.currentammo = self.flak_tube + (self.flak_chamber == 1);
         return;
     }
-    makevectors(self.handrot);
-    if (self.mvr_using_offhand) v_right = -v_right;
-    vector delta = self.offhandpos - self.handpos;
+    vector handlePos = MVR_ReloadOrigin(self.mvr_using_offhand);
+    makevectors(MVR_ReloadAngles(self.mvr_using_offhand));
+    if (MVR_ReloadMirrored(self.mvr_using_offhand)) v_right = -v_right;
+    vector delta = self.offhandpos - handlePos;
     // The four holders run along the stock. Match the displayed rack, including the lowered model offset.
     float axial_position = delta*v_forward;
     vector rack = v_forward*min(3.24, max(1.15, axial_position)) + v_right*0.97 + v_up*0.57;
@@ -124,17 +136,23 @@ void() MVR_FlakFrame =
     self.flak_pump_ready = FALSE;
 
     if (self.flak_held) {
-        setorigin(self.flak_held,self.offhandpos);
+        MVR_PlaceFlakShell(self.flak_held, self.mvr_using_offhand, self.offhandpos, self.offhandrot);
         float holding = self.flak_shell_pinch ? trigger : grasp;
         // Pinch shells out of the stock. Use Trigger to stow a shell carried with Grab.
         float stow = !holding || (!self.flak_shell_pinch && trigger);
+        float can_feed = holding && !at_rack && self.flak_tube + (self.flak_chamber == 1) < 8;
+        if ((holding && at_rack && self.flak_rack < 4) || (can_feed && feed_distance < 4))
+            MVR_LoadHover(!self.mvr_using_offhand);
         float consumed = TRUE;
-        if (stow && at_rack && self.flak_rack < 4) {
-            self.flak_rack++;
-        } else if (holding && !at_rack && feed_distance < 2.8 && self.flak_tube + (self.flak_chamber == 1) < 8) {
-            self.flak_tube++;
-        } else if (!holding && self.offhand_hotspot == 12) {
+        if (!holding && self.offhand_hotspot == 12) {
             self.ammo_shells++;
+            MVR_AmmoPouchSound();
+        } else if (stow && at_rack && self.flak_rack < 4) {
+            self.flak_rack++;
+            sound(self, CHAN_AUTO, "vr/phys/grab_metal1.wav", 0.65, ATTN_NORM);
+        } else if (can_feed && feed_distance < 2.8) {
+            self.flak_tube++;
+            sound(self, CHAN_AUTO, "vr/reload_mag_in.wav", 0.8, ATTN_NORM);
         } else {
             if (!holding) MVR_DropFlakShell();
             consumed = FALSE;
@@ -154,7 +172,7 @@ void() MVR_FlakFrame =
         } else if (!self.flak_open && progress >= 1) {
             self.flak_open = 1;
             if (self.flak_chamber)
-                MVR_LooseShell(self.handpos+0.70*(v_forward*9.3+v_right*1+v_up*4.1), v_up*70+v_right*45, self.flak_chamber == 1);
+                MVR_LooseShell(handlePos+0.70*(v_forward*9.3+v_right*1+v_up*4.1), v_up*70+v_right*45, self.flak_chamber == 1);
             self.flak_chamber = 0;
         } else if (self.flak_open && progress < .15) {
             if (self.flak_tube) {
@@ -176,11 +194,12 @@ void() MVR_FlakFrame =
         } else if (grasp_pressed && !holster_used) {
             if (self.offhand_hotspot == 12 && self.ammo_shells > 0) {
                 self.ammo_shells--;
+                MVR_AmmoPouchSound();
                 shell = MVR_LooseShell(self.offhandpos,'0 0 0',1);
             } else shell = MVR_ClosestLooseRound(self.offhandpos, "mvr_live_flak");
         }
         if (shell) {
-            MVR_HoldFlakShell(shell, self.offhandpos);
+            MVR_HoldFlakShell(shell, self.mvr_using_offhand, self.offhandpos, self.offhandrot);
         } else if (at_pump) {
             // Remember the grip position so motion on the first post-shot frame counts.
             self.flak_start = hand_separation;
